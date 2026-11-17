@@ -1,0 +1,9 @@
+requests>=2.31
+python-dotenv>=1.0
+pandas>=2.0
+numpy>=1.26
+plotly>=5.18
+streamlit>=1.30
+pytest>=8.0
+# Cần trên Windows để dùng múi giờ Asia/Ho_Chi_Minh với zoneinfo
+tzdata>=2024.1

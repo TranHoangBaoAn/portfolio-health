@@ -1,0 +1,1 @@
+"""Công thức tài chính thuần túy: không đọc file, không gọi mạng."""

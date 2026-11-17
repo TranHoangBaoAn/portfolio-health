@@ -179,3 +179,27 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# --- Dự án Portfolio Health ---
+
+# Bảo mật khóa API
+.env
+.env.*
+*.env
+!.env.example
+
+# Dữ liệu và nhật ký tạo ra khi chạy
+data/raw/
+data/logs/
+data/clean/
+
+# Bảo mật khi deploy Streamlit
+.streamlit/secrets.toml
+
+# Trình soạn thảo, hệ điều hành
+.DS_Store
+.vscode/
+.idea/
+
+# File tạm
+*.tmp
