@@ -42,7 +42,8 @@ def test_jump_duplicate_and_missing_session_detected(dirs):
 
     prices = pd.read_csv(config.CLEAN_DIR / "prices.csv")
     assert len(prices) == 3 and prices["date"].is_unique
-    assert bool(prices.loc[prices["date"] == "2026-11-13", "jump_flag"].item())
+    assert prices.loc[prices["date"] == "2026-11-13", "jump_flag"].item() is True or \
+        bool(prices.loc[prices["date"] == "2026-11-13", "jump_flag"].item())
     assert abs(prices.loc[prices["date"] == "2026-11-11", "ret"].item() - 0.01) < 1e-9
 
 

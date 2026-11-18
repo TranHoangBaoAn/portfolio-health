@@ -1,11 +1,13 @@
 """Bước 2: tải dữ liệu từ SSI về thư mục data/raw (CSV).
 
-Chạy:  python -m portfolio_health.collect
-       python -m portfolio_health.collect --full      (tải lại toàn bộ 12 tháng)
+Chạy:  python -m portfolio_health.collect                 (5 mã mẫu + VN-Index)
+       python -m portfolio_health.collect --all           (toàn bộ cổ phiếu, mất vài phút)
+       python -m portfolio_health.collect --symbols FPT VCB
+       python -m portfolio_health.collect --full          (tải lại toàn bộ 12 tháng)
 
-Mỗi mã có 2 file thô:
+Mỗi mã có file thô:
   data/raw/ohlc_<MÃ>.csv      nến ngày: open, high, low, close, volume, value
-  data/raw/summary_<MÃ>.csv   tóm tắt giao dịch ngày: có khối ngoại mua/bán
+  data/raw/summary_<MÃ>.csv   tóm tắt giao dịch ngày, có khối ngoại mua/bán (chỉ với mã được chọn)
 Chỉ số VNINDEX có data/raw/ohlc_VNINDEX.csv.
 
 Chạy lại nhiều lần vẫn an toàn: dữ liệu mới được gộp vào file cũ, dòng trùng
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -129,9 +132,32 @@ def collect_one(client: SSIClient, kind: str, code: str, *, full: bool = False,
             "error": None}
 
 
+def collect_jobs(client: SSIClient, jobs: list[tuple[str, str]], *, full: bool = False,
+                 days: int = config.HISTORY_DAYS, progress_every: int = 0) -> dict:
+    """Chạy nhiều việc tải; một việc lỗi không làm dừng các việc còn lại."""
+    stats = {"ok": 0, "empty": 0, "failed": [], "results": []}
+    started = time.monotonic()
+    for i, (kind, code) in enumerate(jobs, start=1):
+        res = collect_one(client, kind, code, full=full, days=days)
+        stats["results"].append(res)
+        if not res["ok"]:
+            stats["failed"].append((kind, code, res["error"]))
+        elif res.get("new_rows", 0) == 0:
+            stats["empty"] += 1
+        else:
+            stats["ok"] += 1
+        if progress_every and (i % progress_every == 0 or i == len(jobs)):
+            mins = (time.monotonic() - started) / 60
+            print(f"  [{i}/{len(jobs)}] đã chạy {mins:.1f} phút, lỗi {len(stats['failed'])}", flush=True)
+    return stats
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tải dữ liệu SSI về data/raw")
-    parser.add_argument("--symbols", nargs="+", default=config.PORTFOLIO_SYMBOLS)
+    parser.add_argument("--symbols", nargs="+", default=config.PORTFOLIO_SYMBOLS,
+                        help="các mã cần cả nến ngày và khối ngoại")
+    parser.add_argument("--all", action="store_true",
+                        help="tải nến ngày của TOÀN BỘ cổ phiếu (cần chạy universe trước)")
     parser.add_argument("--full", action="store_true", help="tải lại toàn bộ, bỏ qua dữ liệu cũ")
     parser.add_argument("--days", type=int, default=config.HISTORY_DAYS)
     args = parser.parse_args(argv)
@@ -144,22 +170,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[LỖI XÁC THỰC] {exc}")
         return 1
 
-    jobs = [("ohlc", s) for s in args.symbols] + [("summary", s) for s in args.symbols]
-    jobs.append(("ohlc", config.INDEX_CODE))
+    jobs: list[tuple[str, str]] = [("ohlc", config.INDEX_CODE)]
+    jobs += [("ohlc", s) for s in args.symbols] + [("summary", s) for s in args.symbols]
+    if args.all:
+        from .universe import load_universe
+        uni = load_universe()
+        if uni is None or uni.empty:
+            print("Chưa có danh sách mã. Chạy trước: python -m portfolio_health.universe")
+            return 1
+        extra = [s for s in uni["symbol"] if s not in set(args.symbols)]
+        jobs += [("ohlc", s) for s in extra]
+        minutes = len(jobs) * (config.MIN_REQUEST_INTERVAL_SEC + 0.15) / 60
+        print(f"Sẽ tải {len(jobs)} nhóm dữ liệu, ước tính khoảng {minutes:.0f} phút. "
+              "Có thể bấm Ctrl+C để dừng, chạy lại sẽ tiếp tục.")
 
-    failed = 0
-    print(f"{'file':26} {'mới':>5} {'tổng':>5}  khoảng ngày")
-    for kind, code in jobs:
-        res = collect_one(client, kind, code, full=args.full, days=args.days)
-        if res["ok"] and res.get("first"):
-            print(f"{res['file']:26} {res['new_rows']:>5} {res['total']:>5}  {res['first']} -> {res['last']}")
-        elif res["ok"]:
-            print(f"{res['file']:26} {0:>5} {res['total']:>5}  (không có dòng mới)")
-        else:
-            failed += 1
-            print(f"{res['file']:26} LỖI: {res['error']}")
-    print("\nXong." if not failed else f"\n{failed} nhóm dữ liệu bị lỗi, xem data/logs/update_log.csv")
-    return 0 if not failed else 2
+    try:
+        stats = collect_jobs(client, jobs, full=args.full, days=args.days,
+                             progress_every=50 if args.all else 0)
+    except KeyboardInterrupt:
+        print("\nĐã dừng. Dữ liệu đã tải vẫn được giữ; chạy lại để tiếp tục.")
+        return 130
+
+    print(f"\nXong: {stats['ok']} nhóm có dữ liệu mới, {stats['empty']} nhóm không có gì mới, "
+          f"{len(stats['failed'])} nhóm lỗi.")
+    for kind, code, err in stats["failed"][:10]:
+        print(f"  lỗi {kind}_{code}: {err}")
+    return 0 if not stats["failed"] else 2
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 """Bước 3: làm sạch dữ liệu thô (data/raw) thành bảng sạch (data/clean).
 
 Chạy:  python -m portfolio_health.clean
+       python -m portfolio_health.clean --export-sample   (thêm: xuất bản nhỏ gọn vào data_sample/)
 
-Đầu vào : data/raw/ohlc_<MÃ>.csv, data/raw/summary_<MÃ>.csv, data/raw/ohlc_VNINDEX.csv
+Đầu vào : data/raw/ohlc_<MÃ>.csv (mọi mã đã tải), data/raw/summary_<MÃ>.csv (nếu có),
+          data/raw/ohlc_VNINDEX.csv, data/clean/universe.csv (nếu có, để biết sàn của từng mã)
 Đầu ra  : data/clean/prices.csv   (một dòng cho mỗi mã mỗi phiên)
           data/clean/index.csv    (VN-Index theo phiên)
           data/logs/quality_report.csv   (từng vấn đề phát hiện được)
@@ -14,7 +16,9 @@ Quy ước: cột `date` là NGÀY GIAO DỊCH theo giờ Việt Nam (Asia/Ho_Ch
 
 from __future__ import annotations
 
+import argparse
 import json
+import shutil
 
 import pandas as pd
 
@@ -31,6 +35,7 @@ PRICE_COLUMNS = ["date", "symbol", "open", "high", "low", "close", "volume", "va
                  "foreign_buy_vol", "foreign_sell_vol", "foreign_buy_value", "foreign_sell_value",
                  "foreign_net_value", "prev_close", "ret", "jump_flag", "fetched_at"]
 INDEX_COLUMNS = ["date", "index_code", "open", "high", "low", "close", "ret", "volume", "fetched_at"]
+MAX_LISTED_JUMPS = 30
 
 
 def _read_raw(kind: str, code: str) -> pd.DataFrame | None:
@@ -46,7 +51,7 @@ def _issue(issues: list[dict], symbol: str, date, kind: str, detail: str = "") -
 
 
 def _prepare(df: pd.DataFrame, symbol: str, issues: list[dict]) -> pd.DataFrame:
-    """Chuẩn hóa ngày, bỏ dòng trùng, ép kiểu số. Dòng hỏng bị loại và ghi vào báo cáo."""
+    """Chuẩn hóa ngày, bỏ dòng trùng. Dòng hỏng bị loại và ghi vào báo cáo."""
     df = df.copy()
     df["date"] = pd.to_datetime(df["tradingDate"], format="%Y/%m/%d", errors="coerce")
     for _, row in df[df["date"].isna()].iterrows():
@@ -61,7 +66,7 @@ def _prepare(df: pd.DataFrame, symbol: str, issues: list[dict]) -> pd.DataFrame:
 
 
 def clean_stock(symbol: str, ohlc: pd.DataFrame, summary: pd.DataFrame | None,
-                issues: list[dict]) -> pd.DataFrame:
+                issues: list[dict], board: str = "HOSE") -> pd.DataFrame:
     df = _prepare(ohlc, symbol, issues)
     for col in OHLC_NUM:
         df[col] = pd.to_numeric(df.get(col), errors="coerce")
@@ -88,15 +93,15 @@ def clean_stock(symbol: str, ohlc: pd.DataFrame, summary: pd.DataFrame | None,
         df = df.drop(columns=list(FOREIGN_MAP.values())).merge(s[keep], on="date", how="left")
     df["foreign_net_value"] = df["foreign_buy_value"] - df["foreign_sell_value"]
 
-    # Lợi suất ngày và cờ giá nhảy bất thường
+    # Lợi suất ngày và cờ giá nhảy bất thường (theo biên độ của sàn)
     df["prev_close"] = df["close"].shift(1)
     df["ret"] = df["close"] / df["prev_close"] - 1
-    band = config.PRICE_BAND[config.EXCHANGE.get(symbol, "HOSE")]
+    band = config.PRICE_BAND.get(board, config.PRICE_BAND["HOSE"])
     df["jump_flag"] = df["ret"].abs() > band + config.JUMP_TOLERANCE
     for _, r in df[df["jump_flag"]].iterrows():
         _issue(issues, symbol, r["date"], "price_jump",
-               f"thay đổi {r['ret']:+.1%} vượt biên độ ±{band:.0%}: nghi chia cổ tức/tách cổ phiếu "
-               "hoặc thiếu phiên liền trước")
+               f"thay đổi {r['ret']:+.1%} vượt biên độ ±{band:.0%} ({board}): nghi chia cổ tức/"
+               "tách cổ phiếu hoặc thiếu phiên liền trước")
 
     df["symbol"] = symbol
     df["date"] = df["date"].dt.strftime("%Y-%m-%d")
@@ -118,11 +123,33 @@ def clean_index(code: str, ohlc: pd.DataFrame, issues: list[dict]) -> pd.DataFra
 
 
 def check_sessions(prices: pd.DataFrame, index: pd.DataFrame, issues: list[dict]) -> None:
-    """Mỗi mã phải có đủ các phiên mà VN-Index có."""
-    sessions = set(index["date"])
+    """Trong khoảng từ phiên đầu đến phiên cuối của mỗi mã, phải có đủ các phiên VN-Index có.
+
+    Mỗi mã chỉ ghi MỘT dòng báo cáo (kèm số phiên thiếu), vì có thể có hàng trăm mã.
+    """
+    sessions = sorted(set(index["date"]))
     for symbol, g in prices.groupby("symbol"):
-        for d in sorted(sessions - set(g["date"])):
-            _issue(issues, symbol, d, "missing_session", "VN-Index có phiên này nhưng mã không có")
+        have = set(g["date"])
+        lo, hi = g["date"].min(), g["date"].max()
+        missing = [d for d in sessions if lo <= d <= hi and d not in have]
+        if missing:
+            shown = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+            _issue(issues, symbol, missing[0], "missing_session",
+                   f"thiếu {len(missing)} phiên mà VN-Index có: {shown}")
+
+
+def _symbols_in_raw() -> list[str]:
+    index_name = f"ohlc_{config.INDEX_CODE}.csv"
+    names = [p.name for p in config.RAW_DIR.glob("ohlc_*.csv") if p.name != index_name]
+    return sorted(n[len("ohlc_"):-len(".csv")] for n in names)
+
+
+def _board_map() -> dict[str, str]:
+    path = config.CLEAN_DIR / "universe.csv"
+    if not path.exists():
+        return {}
+    uni = pd.read_csv(path, dtype=str)
+    return dict(zip(uni["symbol"], uni["board"]))
 
 
 def run() -> dict:
@@ -132,13 +159,12 @@ def run() -> dict:
         raise SystemExit("Chưa có dữ liệu VNINDEX. Hãy chạy: python -m portfolio_health.collect")
     index = clean_index(config.INDEX_CODE, index_raw, issues)
 
+    boards = _board_map()
     frames = []
-    for symbol in config.PORTFOLIO_SYMBOLS:
-        ohlc = _read_raw("ohlc", symbol)
-        if ohlc is None:
-            _issue(issues, symbol, None, "missing_file", "chưa tải dữ liệu mã này")
-            continue
-        frames.append(clean_stock(symbol, ohlc, _read_raw("summary", symbol), issues))
+    for symbol in _symbols_in_raw():
+        board = boards.get(symbol) or config.EXCHANGE.get(symbol, "HOSE")
+        frames.append(clean_stock(symbol, _read_raw("ohlc", symbol), _read_raw("summary", symbol),
+                                  issues, board))
     prices = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PRICE_COLUMNS)
     check_sessions(prices, index, issues)
 
@@ -149,23 +175,51 @@ def run() -> dict:
     report = pd.DataFrame(issues, columns=["symbol", "date", "issue", "detail"])
     report.to_csv(config.LOG_DIR / "quality_report.csv", index=False, encoding="utf-8")
 
+    jumps = report[report["issue"] == "price_jump"]
     summary = {
         "sessions_index": int(len(index)),
         "date_range": [index["date"].min(), index["date"].max()] if len(index) else None,
-        "rows_per_symbol": {s: int(n) for s, n in prices.groupby("symbol").size().items()},
+        "symbols_cleaned": int(prices["symbol"].nunique()) if len(prices) else 0,
+        "rows_total": int(len(prices)),
+        "symbols_with_foreign_flow": int(prices.loc[prices["foreign_net_value"].notna(), "symbol"].nunique())
+        if len(prices) else 0,
+        # chỉ liệt kê số dòng từng mã khi danh sách ngắn (tránh in hàng nghìn mã)
+        "rows_per_symbol": ({k: int(v) for k, v in prices.groupby("symbol").size().items()}
+                            if 0 < prices["symbol"].nunique() <= 30 else {}),
         "issues_by_type": {k: int(v) for k, v in report["issue"].value_counts().items()},
-        "price_jumps": report[report["issue"] == "price_jump"][["symbol", "date", "detail"]]
-        .to_dict("records"),
+        "price_jumps_total": int(len(jumps)),
+        "price_jumps_listed": jumps[["symbol", "date", "detail"]].head(MAX_LISTED_JUMPS).to_dict("records"),
     }
     (config.LOG_DIR / "quality_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary
 
 
-def main() -> int:
+def export_sample() -> None:
+    """Xuất bản dữ liệu sạch gọn nhẹ vào data_sample/ để nộp kèm bài (thầy chạy được không cần khóa)."""
+    config.SAMPLE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    prices = pd.read_csv(config.CLEAN_DIR / "prices.csv")
+    prices.to_csv(config.SAMPLE_DATA_DIR / "prices.csv.gz", index=False, compression="gzip")
+    for name in ("index.csv", "universe.csv"):
+        src = config.CLEAN_DIR / name
+        if src.exists():
+            shutil.copy(src, config.SAMPLE_DATA_DIR / name)
+    qs = config.LOG_DIR / "quality_summary.json"
+    if qs.exists():
+        shutil.copy(qs, config.SAMPLE_DATA_DIR / "quality_summary.json")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Làm sạch dữ liệu thô")
+    parser.add_argument("--export-sample", action="store_true",
+                        help="xuất bản nhỏ gọn vào data_sample/ để nộp kèm bài")
+    args = parser.parse_args(argv)
     summary = run()
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     print("\nĐã ghi data/clean/prices.csv, data/clean/index.csv, data/logs/quality_report.csv")
+    if args.export_sample:
+        export_sample()
+        print(f"Đã xuất bản nộp bài vào {config.SAMPLE_DATA_DIR}")
     return 0
 
 

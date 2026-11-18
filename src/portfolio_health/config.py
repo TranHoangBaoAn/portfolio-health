@@ -87,3 +87,8 @@ LIQUIDITY_MAX = 0.05        # vị thế vượt 5% giá trị giao dịch bình
 SAMPLE_DATA_DIR = PROJECT_ROOT / "data_sample"   # bản dữ liệu sạch kèm bài nộp
 DISCLAIMER = ("Sản phẩm học thuật phục vụ môn học, không phải khuyến nghị đầu tư. "
               "Ứng dụng không đặt lệnh thật. Danh mục là số minh họa.")
+
+# --- Toàn thị trường -------------------------------------------------------------
+UNIVERSE_BOARDS = ["HOSE", "HNX", "UPCOM"]   # các sàn có cổ phiếu để người dùng nhập
+STOCK_SYMBOL_REGEX = r"^[A-Z0-9]{3}$"        # cổ phiếu có mã 3 ký tự (loại chứng quyền, quỹ, phái sinh)
+MIN_SESSIONS = 60                            # số phiên chung tối thiểu để tính chỉ số

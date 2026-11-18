@@ -4,6 +4,7 @@ pandas>=2.0
 numpy>=1.26
 plotly>=5.18
 streamlit>=1.30
+openpyxl>=3.1
 pytest>=8.0
 # Cần trên Windows để dùng múi giờ Asia/Ho_Chi_Minh với zoneinfo
 tzdata>=2024.1
