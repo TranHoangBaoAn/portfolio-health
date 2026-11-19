@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html import escape
 
 import pandas as pd
@@ -21,13 +21,22 @@ from portfolio_health.analyze import AnalysisError
 from portfolio_health.finance import stress as stress_mod
 from portfolio_health.ssi_client import now_vn
 
-NAVY, TEAL, MUTED, RED, AMBER, LINE = "#14213D", "#0F766E", "#55607A", "#C2410C", "#B45309", "#DDE2EC"
+try:   # chế độ sáng/tối do người dùng chọn trong menu ⋮ → Settings (Streamlit 1.46+)
+    DARK = st.context.theme.type == "dark"
+except Exception:
+    DARK = False
+if DARK:
+    NAVY, TEAL, MUTED, RED, AMBER, LINE = "#16233F", "#2DD4BF", "#9AA6BF", "#FB923C", "#FBBF24", "#2A3345"
+    BG, TXT, SOFT = "#0E1117", "#E6EAF2", "#1A1F2B"
+else:
+    NAVY, TEAL, MUTED, RED, AMBER, LINE = "#14213D", "#0F766E", "#55607A", "#C2410C", "#B45309", "#DDE2EC"
+    BG, TXT, SOFT = "#FFFFFF", "#14213D", "#EEF1F6"
 SEVERITY = {"Tập trung": "Cao", "Thanh khoản": "Cao"}   # các quy tắc còn lại là "Chú ý"
 
 st.set_page_config(page_title="Portfolio Health", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(f"""
 <style>
-[data-testid="stAppViewContainer"] {{background:#F3F5F8}}
+[data-testid="stAppViewContainer"] {{background:{BG}}}
 .block-container {{max-width:1250px; padding-top:3rem; padding-bottom:3rem}}
 .ph-hero {{background:{NAVY}; color:#fff; border-radius:14px 14px 0 0; padding:22px 28px 14px; margin-bottom:0;
           display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap}}
@@ -36,8 +45,8 @@ st.markdown(f"""
 .ph-hero .r {{font-size:.82rem; color:#C9D2E6; text-align:left; min-width:300px}}
 .ph-pill {{display:inline-block; border-radius:999px; padding:4px 12px; font-size:.82rem; font-weight:650; margin-bottom:6px}}
 .p-ok {{background:#E3F4F1; color:#0B4D47}} .p-warn {{background:#FFF1C9; color:#5A3A00}} .p-bad {{background:#FDE8DC; color:#6B2503}}
-.ph-card {{background:#fff; border:1px solid {LINE}; border-radius:12px; padding:14px 16px; min-height:112px; margin-bottom:10px}}
-.ph-card .l {{color:{MUTED}; font-size:.8rem}} .ph-card .v {{color:{NAVY}; font-size:1.5rem; font-weight:750; line-height:1.3}}
+.ph-card {{background:{BG}; border:1px solid {LINE}; border-radius:12px; padding:14px 16px; min-height:112px; margin-bottom:10px}}
+.ph-card .l {{color:{MUTED}; font-size:.8rem}} .ph-card .v {{color:{TXT}; font-size:1.5rem; font-weight:750; line-height:1.3}}
 .ph-card .s {{color:{MUTED}; font-size:.78rem}}
 .ph-rate {{font-size:1.9rem; font-weight:800; line-height:1.2}}
 .chip {{display:inline-block; border-radius:6px; padding:2px 9px; font-size:.75rem; font-weight:650; margin:4px 4px 0 0}}
@@ -45,21 +54,30 @@ st.markdown(f"""
 .al {{border-radius:8px; padding:10px 14px; margin-bottom:8px; font-size:.92rem}}
 .al.cao {{background:#FDE8DC; color:#4a1c07}} .al.chuy {{background:#FFF1C9; color:#4a3200}} .al.on {{background:#E3F4F1; color:#0B4D47}}
 .ph-note {{color:{MUTED}; font-size:.82rem}}
-.up {{color:#0F766E; font-weight:650}} .down {{color:{RED}; font-weight:650}}
+.up {{color:{TEAL}; font-weight:650}} .down {{color:{RED}; font-weight:650}}
 table.ph {{width:100%; border-collapse:collapse; font-size:.9rem}}
 table.ph th {{text-align:right; color:{MUTED}; font-weight:600; padding:8px; border-bottom:1px solid {LINE}}}
-table.ph td {{text-align:right; padding:8px; border-bottom:1px solid #EEF1F6}}
+table.ph td {{text-align:right; padding:8px; border-bottom:1px solid {LINE}}}
 table.ph th:first-child, table.ph td:first-child {{text-align:left; font-weight:650}}
+table.ph th.l, table.ph td.l {{text-align:left}}
+table.ph, table.ph th, table.ph td {{border-left:none !important; border-right:none !important; border-top:none !important}}
+table.pf tr {{height:46px}} table.pf tr.h {{height:40px}}
+.st-key-delcol {{gap:0 !important}}
+.st-key-delcol [data-testid="stElementContainer"] {{height:46px; display:flex; align-items:center; margin:0}}
+.st-key-delcol [data-testid="stElementContainer"]:first-child {{height:40px}}
+.st-key-delcol button {{min-height:32px; padding:2px 10px; color:{RED}; border:1px solid {LINE}; background:{BG}}}
+.bd {{display:inline-block; border-radius:999px; padding:2px 12px; font-size:.78rem; font-weight:700}}
+.bd.ok {{background:#E3F4F1; color:#0B4D47}} .bd.warn {{background:#FFF1C9; color:#5A3A00}} .bd.na {{background:{SOFT}; color:{MUTED}}}
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {{display:none}}
 [role="tablist"] {{background:{NAVY}; border-radius:0 0 14px 14px; padding:0 22px; gap:6px; margin-bottom:14px; border-bottom:none !important}}
 [data-testid="stTab"] {{color:#C9D2E6 !important; font-weight:650; border-radius:10px 10px 0 0; padding:10px 18px; background:transparent; border-bottom:none !important; box-shadow:none !important}}
 [data-testid="stTab"] p, [data-testid="stTab"] span {{color:inherit !important}}
-[data-testid="stTab"][aria-selected="true"] {{background:#F3F5F8 !important; color:{NAVY} !important}}
+[data-testid="stTab"][aria-selected="true"] {{background:{BG} !important; color:{TXT} !important}}
 [data-testid="stTab"]::after, [data-testid="stTab"]::before, [role="tablist"]::after, [role="tablist"]::before {{display:none !important}}
 [role="tablist"] > div[aria-hidden], [role="tablist"] > span {{display:none !important}}
-div[data-testid="stVerticalBlockBorderWrapper"] {{background:#fff; border-radius:12px; border:1px solid {LINE}}}
+div[data-testid="stVerticalBlockBorderWrapper"] {{background:{BG}; border-radius:12px; border:1px solid {LINE}}}
 [data-testid="stNumberInputStepUp"], [data-testid="stNumberInputStepDown"] {{display:none}}
-button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {{background:{TEAL}; border-color:{TEAL}; color:#fff}}
+button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {{background:{TEAL}; border-color:{TEAL}; color:{'#04201C' if DARK else '#fff'}}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -171,12 +189,58 @@ def refresh_data(symbols: list[str], universe: bool = False) -> tuple[bool, str]
         return False, f"Chưa cập nhật được: {exc}"
 
 
+def expected_last_session() -> date:
+    """Phiên gần nhất đã có dữ liệu cuối ngày: hôm nay nếu là ngày thường và đã qua 15h15 (giờ VN), nếu không thì ngày làm việc trước đó."""
+    n = now_vn()
+    d = n.date()
+    if not (d.weekday() < 5 and (n.hour, n.minute) >= (15, 15)):
+        d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+@st.cache_resource(ttl=1800)
+def _auto_guard() -> dict:
+    """Mỗi 30 phút chỉ thử tự cập nhật một lần, tránh gọi SSI liên tục khi mở nhiều tab hoặc F5."""
+    return {"done": False}
+
+
+def maybe_auto_refresh(directory) -> None:
+    if directory != config.CLEAN_DIR:
+        return                                   # đang dùng bản dữ liệu chụp: không tự tải
+    guard = _auto_guard()
+    if guard["done"]:
+        return
+    try:
+        latest = date.fromisoformat(str(pd.read_csv(directory / "index.csv")["date"].max())[:10])
+    except Exception:
+        return
+    if latest >= expected_last_session():
+        guard["done"] = True
+        return
+    guard["done"] = True
+    with st.spinner("Đang tự động cập nhật dữ liệu mới từ SSI (khoảng 20-40 giây)..."):
+        ok_, msg = refresh_data(list(st.session_state.pf["symbol"]))
+    if "Thiếu khóa API" in msg:
+        return                                   # máy không có khóa API (ví dụ máy giảng viên): im lặng dùng dữ liệu đã lưu
+    get_data.clear(); last_prices.clear()
+    st.session_state["flash"] = (ok_, "Tự động cập nhật: " + msg)
+
+
+# ----------------------------------------------------------------------------- trạng thái danh mục
+if "pf" not in st.session_state:
+    base, cash0 = analyze.parse_portfolio(None)
+    st.session_state.update(pf=base, cash_m=float(cash0 or 0) / 1e6, last_upload=None)
+
 # ----------------------------------------------------------------------------- dữ liệu
 directory = data_dir()
 if directory is None:
     st.error("Chưa có dữ liệu. Chạy: `python -m portfolio_health.universe`, "
              "`python -m portfolio_health.collect --all`, `python -m portfolio_health.clean`.")
     st.stop()
+maybe_auto_refresh(directory)
+directory = data_dir() or directory
 pfile = directory / ("prices.csv" if (directory / "prices.csv").exists() else "prices.csv.gz")
 stamp = pfile.stat().st_mtime
 data = get_data(str(directory), stamp)
@@ -190,11 +254,6 @@ age_days = (now_vn().date() - date.fromisoformat(as_of[:10])).days
 qi = quality_info()
 qs = qi.get("summary", {})
 failed_syms = qi.get("failed_symbols", [])
-
-# ----------------------------------------------------------------------------- trạng thái danh mục
-if "pf" not in st.session_state:
-    base, cash0 = analyze.parse_portfolio(None)
-    st.session_state.update(pf=base, cash_m=float(cash0 or 0) / 1e6, last_upload=None)
 
 # ----------------------------------------------------------------------------- trạng thái dữ liệu (thật, không mặc định "ok")
 problems = []
@@ -298,10 +357,10 @@ def params_panel(tab: str, quick_add: bool = False) -> None:
             st.download_button("Tải báo cáo kết quả (Excel)", xlsx, "bao_cao_danh_muc.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                width="stretch", key=f"dl_{tab}")
-        if st.button("Làm mới dữ liệu SSI", key=f"ref_{tab}", width="stretch"):
+        if st.button("Cập nhật ngay (thủ công)", key=f"ref_{tab}", width="stretch"):
             with st.spinner("Đang tải dữ liệu từ SSI..."):
                 ok_, msg = refresh_data(list(st.session_state.pf["symbol"]))
-            st.cache_resource.clear(); st.cache_data.clear()
+            get_data.clear(); last_prices.clear()
             st.session_state["flash"] = (ok_, msg)
             st.rerun()
         st.caption("Bạn tự nhập danh mục. Công cụ không kết nối tài khoản chứng khoán và không đặt lệnh.")
@@ -429,14 +488,23 @@ with t_pf:
         all_list["last_date"] = all_list["symbol"].map(prices_now["date"])
         all_list["last_close"] = all_list["symbol"].map(prices_now["close"])
 
-        u1, u2, u3, u4 = st.columns(4)
-        u1.download_button("Tải CSV mẫu (điền sẵn ví dụ)", csv_bytes(template), "danh_muc_mau.csv", "text/csv", width="stretch")
-        u2.download_button("Tải danh mục hiện tại", csv_bytes(cur), "danh_muc_cua_toi.csv", "text/csv", width="stretch")
-        u3.download_button(f"Tải danh sách {len(all_list)} mã", csv_bytes(all_list), "danh_sach_ma_co_phieu.csv",
-                           "text/csv", width="stretch")
-        up = u4.file_uploader("Nhập danh mục từ CSV", type="csv", label_visibility="collapsed")
-        st.caption("File CSV gồm 3 cột: symbol, quantity, cost_price. Dòng CASH: quantity = 1, cost_price = số tiền mặt (đồng). "
-                   "File mẫu chỉ là ví dụ để bạn sửa; danh sách mã đầy đủ ở nút thứ ba.")
+        st.markdown("**Tải xuống và nhập danh mục**")
+        r1 = st.columns(3)
+        if res is not None:
+            note = "Bản dữ liệu chụp kèm bài nộp" if using_snapshot else "Dữ liệu lưu trên máy"
+            xlsx = report.build_xlsx(res, {"cash": cash_m * 1e6, "rf": rf / 100, "conc": conc / 100, "bmax": bmax}, note)
+            r1[0].download_button("Tải báo cáo kết quả (Excel)", xlsx, "bao_cao_danh_muc.xlsx",
+                                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                  width="stretch", key="dl_pf_report", type="primary")
+        r1[1].download_button(f"Tải danh sách {len(all_list)} mã (CSV)", csv_bytes(all_list), "danh_sach_ma_co_phieu.csv",
+                              "text/csv", width="stretch")
+        r1[2].download_button("Tải CSV mẫu để điền", csv_bytes(template), "danh_muc_mau.csv", "text/csv", width="stretch")
+        r2 = st.columns([1, 2])
+        r2[0].download_button("Lưu danh mục để nhập lại (CSV)", csv_bytes(cur), "danh_muc_cua_toi.csv", "text/csv", width="stretch")
+        up = r2[1].file_uploader("Nhập danh mục từ CSV", type="csv", label_visibility="collapsed")
+        st.caption("Báo cáo Excel có số liệu đã tính, diễn giải, cảnh báo, kịch bản. "
+                   "'Lưu danh mục để nhập lại' chỉ lưu những gì bạn đã nhập (mã, số lượng, giá vốn, tiền mặt) để lần sau tải lên lại, "
+                   "nên chỉ có 3 cột. CSV gồm: symbol, quantity, cost_price; dòng CASH: quantity = 1, cost_price = số tiền mặt (đồng).")
         if up is not None and st.session_state.last_upload != up.file_id:
             st.session_state.last_upload = up.file_id
             try:
@@ -453,29 +521,43 @@ with t_pf:
             st.caption("Giá hiện tại là giá đóng cửa phiên gần nhất trong dữ liệu. Muốn sửa số lượng hoặc giá vốn: xóa dòng rồi thêm lại.")
             if res is None:
                 st.warning(analysis_error)
-                for s in list(st.session_state.pf["symbol"]):
-                    if st.button(f"Xóa {s}", key=f"del_{s}"):
-                        st.session_state.pf = st.session_state.pf[st.session_state.pf["symbol"] != s]
-                        st.rerun()
             else:
                 hold, mt = res["holdings"], res["metrics"]
-                widths = [1, 1.1, 1.2, 1.2, 1.2, 1, 1, 0.8]
-                head = st.columns(widths)
-                for col, t in zip(head, ["Mã", "Số lượng", "Giá vốn", "Giá hiện tại", "Giá trị (tr)", "Lãi/lỗ", "Tỷ trọng", ""]):
-                    col.markdown(f'<span class="ph-note"><b>{t}</b></span>', unsafe_allow_html=True)
+                hdr = "".join(f'<th class="{"l" if i in (0, 7) else ""}">{t}</th>' for i, t in enumerate(
+                    ["Mã", "Số lượng", "Giá vốn", "Giá hiện tại", "Giá trị (tr)", "Lãi/lỗ", "Tỷ trọng", "Thanh khoản"]))
+                body = ""
                 for r in hold.itertuples():
-                    c = st.columns(widths)
                     cls = "up" if r.pnl_pct >= 0 else "down"
-                    c[0].markdown(f"**{r.symbol}**")
-                    c[1].write(num(r.quantity)); c[2].write(num(r.cost_price)); c[3].write(num(r.last_price))
-                    c[4].write(num(r.market_value / 1e6, 1))
-                    c[5].markdown(f'<span class="{cls}">{pct(r.pnl_pct, 1, True)}</span>', unsafe_allow_html=True)
-                    c[6].write(pct(r.weight))
-                    if c[7].button("Xóa", key=f"del_{r.symbol}"):
-                        st.session_state.pf = st.session_state.pf[st.session_state.pf["symbol"] != r.symbol]
+                    wcls = "down" if r.weight > conc / 100 else ""
+                    lr = r.liquidity_ratio
+                    if pd.isna(lr):
+                        badge = '<span class="bd na">Chưa rõ</span>'
+                    elif lr <= config.LIQUIDITY_MAX:
+                        badge = '<span class="bd ok">Đủ</span>'
+                    else:
+                        badge = '<span class="bd warn">Thấp</span>'
+                    body += (f'<tr><td><b>{escape(r.symbol)}</b></td><td>{num(r.quantity)}</td><td>{num(r.cost_price)}</td>'
+                             f'<td>{num(r.last_price)}</td><td>{num(r.market_value / 1e6, 1)}</td>'
+                             f'<td class="{cls}">{pct(r.pnl_pct, 1, True)}</td>'
+                             f'<td class="{wcls}"><b>{pct(r.weight)}</b></td><td class="l">{badge}</td></tr>')
+                ccls = "down" if mt["cash_weight"] < config.CASH_MIN else ""
+                body += (f'<tr><td><b>Tiền mặt</b></td><td>–</td><td>–</td><td>–</td><td>{num(mt["cash"] / 1e6, 1)}</td>'
+                         f'<td>–</td><td class="{ccls}"><b>{pct(mt["cash_weight"])}</b></td><td class="l">–</td></tr>')
+                tc, dc = st.columns([11, 1], gap="small")
+                tc.markdown(f'<table class="ph pf"><tr class="h">{hdr}</tr>{body}</table>', unsafe_allow_html=True)
+                with dc.container(key="delcol"):
+                    st.markdown('<div style="height:34px"></div>', unsafe_allow_html=True)
+                    for sym in hold["symbol"]:
+                        if st.button("Xóa", key=f"del_{sym}", help=f"Xóa {sym} khỏi danh mục"):
+                            st.session_state.pf = st.session_state.pf[st.session_state.pf["symbol"] != sym]
+                            st.rerun()
+                st.caption("Tỷ trọng màu nâu: vượt ngưỡng tập trung (hoặc tiền mặt dưới 5%). Thanh khoản \"Thấp\": vị thế vượt 5% giá trị giao dịch bình quân 20 phiên.")
+            if res is None:
+                for sym in list(st.session_state.pf["symbol"]):
+                    if st.button(f"Xóa {sym}", key=f"del_{sym}"):
+                        st.session_state.pf = st.session_state.pf[st.session_state.pf["symbol"] != sym]
                         st.rerun()
-                c = st.columns(widths)
-                c[0].markdown("**Tiền mặt**"); c[4].write(num(mt["cash"] / 1e6, 1)); c[6].write(pct(mt["cash_weight"]))
+            if res is not None:
                 flagged = []
                 if "jump_flag" in data["prices"].columns:
                     jf = data["prices"][data["prices"]["symbol"].isin(hold["symbol"]) & data["prices"]["jump_flag"].astype(bool)]
@@ -612,6 +694,7 @@ with t_method:
             ("Mã không tải được / không có dữ liệu", f"{len(failed_syms)}" + (f" (ví dụ: {', '.join(failed_syms[:8])})" if failed_syms else "")),
             ("Ngày thiếu phiên (mã bị ảnh hưởng)", str(it.get("missing_session", "chưa có"))),
             ("Ngày giá nhảy vượt biên độ sàn", str(qs.get("price_jumps_total", "chưa có"))),
+            ("Tự cập nhật", "Khi mở app, nếu đã có phiên mới (sau 15h15 ngày giao dịch) và máy có khóa API trong .env, app tự tải mã trong danh mục và VN-Index. Cả thị trường: chạy collect --all rồi clean."),
             ("Chế độ", "Bản dữ liệu chụp kèm bài nộp" if using_snapshot else "Dữ liệu lưu trên máy"),
         ]
         st.markdown("<table class='ph'>" + "".join(f"<tr><td>{escape(a)}</td><td style='text-align:left;font-weight:400'>{escape(b)}</td></tr>"
