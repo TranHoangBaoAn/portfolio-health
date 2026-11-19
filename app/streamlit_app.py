@@ -21,22 +21,31 @@ from portfolio_health.analyze import AnalysisError
 from portfolio_health.finance import stress as stress_mod
 from portfolio_health.ssi_client import now_vn
 
-try:   # chế độ sáng/tối do người dùng chọn trong menu ⋮ → Settings (Streamlit 1.46+)
-    DARK = st.context.theme.type == "dark"
-except Exception:
-    DARK = False
-if DARK:
-    NAVY, TEAL, MUTED, RED, AMBER, LINE = "#16233F", "#2DD4BF", "#9AA6BF", "#FB923C", "#FBBF24", "#2A3345"
-    BG, TXT, SOFT = "#0E1117", "#E6EAF2", "#1A1F2B"
-else:
-    NAVY, TEAL, MUTED, RED, AMBER, LINE = "#14213D", "#0F766E", "#55607A", "#C2410C", "#B45309", "#DDE2EC"
-    BG, TXT, SOFT = "#FFFFFF", "#14213D", "#EEF1F6"
+# Màu theo biến CSS (--ph-*): đổi ngay khi người dùng chọn Light/Dark/System trong menu, không cần chạy lại Python.
+NAVY, TEAL, MUTED, RED, AMBER, LINE = ("var(--ph-navy)", "var(--ph-teal)", "var(--ph-muted)", "var(--ph-red)",
+                                       "var(--ph-amber)", "var(--ph-line)")
+BG, TXT, SOFT, PAGE, CARD = "var(--ph-bg)", "var(--ph-txt)", "var(--ph-soft)", "var(--ph-page)", "var(--ph-card)"
+C_UP, C_DOWN, C_LINE2 = "#14B8A6", "#F97316", "#8B5CF6"   # màu biểu đồ: đọc được trên cả nền sáng và tối
+_box_n = 0
+
+
+def card_box(parent=None):
+    """Khung thẻ có viền; mỗi khung có key riêng để CSS tô nền trắng."""
+    global _box_n
+    _box_n += 1
+    return (parent or st).container(border=True, key=f"card_{_box_n}")
+
+
 SEVERITY = {"Tập trung": "Cao", "Thanh khoản": "Cao"}   # các quy tắc còn lại là "Chú ý"
 
 st.set_page_config(page_title="Portfolio Health", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(f"""
 <style>
-[data-testid="stAppViewContainer"] {{background:{BG}}}
+:root {{--ph-navy:#14213D; --ph-teal:#0F766E; --ph-muted:#55607A; --ph-red:#C2410C; --ph-amber:#B45309; --ph-line:#DDE2EC;
+        --ph-bg:#FFFFFF; --ph-txt:#14213D; --ph-soft:#EEF1F6; --ph-page:#F3F5F8; --ph-card:#FFFFFF; --ph-btn:#FFFFFF}}
+:root[data-ph="dark"] {{--ph-navy:#16233F; --ph-teal:#2DD4BF; --ph-muted:#9AA6BF; --ph-red:#FB923C; --ph-amber:#FBBF24; --ph-line:#2A3345;
+        --ph-bg:#0E1117; --ph-txt:#E6EAF2; --ph-soft:#1A1F2B; --ph-page:#0E1117; --ph-card:#0E1117; --ph-btn:#04201C}}
+[data-testid="stAppViewContainer"], [data-testid="stHeader"] {{background:{PAGE}}}
 .block-container {{max-width:1250px; padding-top:3rem; padding-bottom:3rem}}
 .ph-hero {{background:{NAVY}; color:#fff; border-radius:14px 14px 0 0; padding:22px 28px 14px; margin-bottom:0;
           display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap}}
@@ -72,14 +81,33 @@ table.pf tr {{height:46px}} table.pf tr.h {{height:40px}}
 [role="tablist"] {{background:{NAVY}; border-radius:0 0 14px 14px; padding:0 22px; gap:6px; margin-bottom:14px; border-bottom:none !important}}
 [data-testid="stTab"] {{color:#C9D2E6 !important; font-weight:650; border-radius:10px 10px 0 0; padding:10px 18px; background:transparent; border-bottom:none !important; box-shadow:none !important}}
 [data-testid="stTab"] p, [data-testid="stTab"] span {{color:inherit !important}}
-[data-testid="stTab"][aria-selected="true"] {{background:{BG} !important; color:{TXT} !important}}
+[data-testid="stTab"][aria-selected="true"] {{background:{PAGE} !important; color:{TXT} !important}}
 [data-testid="stTab"]::after, [data-testid="stTab"]::before, [role="tablist"]::after, [role="tablist"]::before {{display:none !important}}
 [role="tablist"] > div[aria-hidden], [role="tablist"] > span {{display:none !important}}
-div[data-testid="stVerticalBlockBorderWrapper"] {{background:{BG}; border-radius:12px; border:1px solid {LINE}}}
+[class*="st-key-card_"] {{background:{CARD} !important; border-radius:12px; border:1px solid {LINE}}}
 [data-testid="stNumberInputStepUp"], [data-testid="stNumberInputStepDown"] {{display:none}}
-button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {{background:{TEAL}; border-color:{TEAL}; color:{'#04201C' if DARK else '#fff'}}}
+button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {{background:{TEAL}; border-color:{TEAL}; color:var(--ph-btn)}}
 </style>
 """, unsafe_allow_html=True)
+
+
+_THEME_JS = """<script>
+(function(){
+  var P = window.parent, D = P.document;
+  function lum(c){var m=c.match(/\\d+/g);if(!m)return 1;return (0.299*m[0]+0.587*m[1]+0.114*m[2])/255;}
+  function apply(){
+    var app = D.querySelector('.stApp'); if(!app) return;
+    var dark = lum(P.getComputedStyle(app).backgroundColor) < 0.5;
+    D.documentElement.setAttribute('data-ph', dark ? 'dark' : 'light');
+  }
+  apply(); P.__phTimer && clearInterval(P.__phTimer); P.__phTimer = setInterval(apply, 400);
+})();
+</script>"""
+try:
+    st.iframe(_THEME_JS, height=1)          # Streamlit mới: st.iframe nhận chuỗi HTML
+except Exception:
+    import streamlit.components.v1 as components
+    components.html(_THEME_JS, height=0)
 
 
 if "flash" in st.session_state:
@@ -311,6 +339,17 @@ def add_holding(sym, qty, cost) -> str | None:
     return None
 
 
+def _add_cb(prefix: str) -> None:
+    """Bấm nút 'Thêm vào danh mục': kiểm tra đủ mã, số lượng, giá vốn rồi mới thêm. Không dùng form nên Enter không thêm sớm."""
+    err = add_holding(st.session_state.get(f"{prefix}_sym"), st.session_state.get(f"{prefix}_qty", 0),
+                      st.session_state.get(f"{prefix}_cost", 0))
+    st.session_state[f"{prefix}_err"] = err
+    if not err:
+        st.session_state[f"{prefix}_sym"] = None
+        st.session_state[f"{prefix}_qty"] = 0
+        st.session_state[f"{prefix}_cost"] = 0
+
+
 def fmt_sym(s: str) -> str:
     return f"{s} ({board_of[s]})" if s in board_of else s
 
@@ -327,21 +366,17 @@ except AnalysisError as exc:
     analysis_error = str(exc)
 
 def params_panel(tab: str, quick_add: bool = False) -> None:
-    with st.container(border=True):
+    with card_box():
         if quick_add:
             st.markdown("**Nhập danh mục**")
-            with st.form(f"qa_{tab}", clear_on_submit=True, border=False):
-                q_sym = st.selectbox("Mã cổ phiếu", symbols_all, index=None, placeholder="Gõ mã, ví dụ FPT",
-                                     format_func=fmt_sym)
-                q_qty = st.number_input("Số lượng cổ phiếu", min_value=0, step=100, value=0)
-                q_cost = st.number_input("Giá vốn (đồng/cổ phiếu)", min_value=0, step=100, value=0)
-                q_ok = st.form_submit_button("Thêm vào danh mục", width="stretch")
-            if q_ok:
-                err = add_holding(q_sym, q_qty, q_cost)
-                if err:
-                    st.error(err)
-                else:
-                    st.rerun()
+            px_ = f"qa_{tab}"
+            st.selectbox("Mã cổ phiếu", symbols_all, index=None, placeholder="Gõ mã, ví dụ FPT",
+                         format_func=fmt_sym, key=f"{px_}_sym")
+            st.number_input("Số lượng cổ phiếu", min_value=0, step=100, key=f"{px_}_qty")
+            st.number_input("Giá vốn (đồng/cổ phiếu)", min_value=0, step=100, key=f"{px_}_cost")
+            st.button("Thêm vào danh mục", width="stretch", key=f"{px_}_btn", on_click=_add_cb, args=(px_,))
+            if st.session_state.get(f"{px_}_err"):
+                st.error(st.session_state[f"{px_}_err"])
             st.divider()
         else:
             st.markdown("**Tham số**")
@@ -427,7 +462,7 @@ with t_ov:
                 st.markdown('<div class="al on"><b>Ổn:</b> không quy tắc nào bị chạm với các ngưỡng hiện tại.</div>',
                             unsafe_allow_html=True)
             c1, c2 = st.columns(2)
-            with c1.container(border=True):
+            with card_box(c1):
                 st.markdown("**Cơ cấu danh mục**")
                 st.caption("Tỷ trọng theo giá trị hiện tại.")
                 pie = pd.concat([hold[["symbol", "market_value"]].rename(columns={"symbol": "Mã", "market_value": "Giá trị"}),
@@ -438,14 +473,14 @@ with t_ov:
                                    font=dict(size=14))
                 fig.update_layout(height=330, margin=dict(l=0, r=0, t=10, b=0))
                 st.plotly_chart(fig, width="stretch")
-            with c2.container(border=True):
+            with card_box(c2):
                 st.markdown("**Hiệu suất so với VN-Index**")
                 cum = pd.DataFrame({"Danh mục": (1 + res["portfolio_returns"]).cumprod() * 100,
                                     "VN-Index": (1 + res["index_returns"]).cumprod() * 100})
                 st.caption(f"Cả hai quy về 100 tại đầu kỳ. Danh mục: {pct(cum['Danh mục'].iloc[-1] / 100 - 1, 1, True)} · "
                            f"VN-Index: {pct(cum['VN-Index'].iloc[-1] / 100 - 1, 1, True)}. "
                            "Danh mục giả định giữ nguyên tỷ trọng hiện tại.")
-                fig = px.line(cum, color_discrete_sequence=[TEAL, "#7C3AED"], labels={"value": "", "date": "", "variable": ""})
+                fig = px.line(cum, color_discrete_sequence=[C_UP, C_LINE2], labels={"value": "", "date": "", "variable": ""})
                 fig.update_layout(height=330, margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=-0.15))
                 st.plotly_chart(fig, width="stretch")
 
@@ -455,23 +490,17 @@ with t_pf:
     with _pl:
         params_panel("pf", False)
     with _pr:
-        with st.container(border=True):
+        with card_box():
             st.markdown("**Thêm cổ phiếu vào danh mục**")
             st.caption("Nhập mã (gõ để tìm, đủ cổ phiếu HOSE, HNX, UPCoM), số lượng và giá vốn bạn đã mua.")
-            with st.form("add", clear_on_submit=True):
-                f1, f2, f3 = st.columns([2, 1.2, 1.5])
-                sym = f1.selectbox("Mã cổ phiếu", symbols_all, index=None, placeholder="Gõ mã, ví dụ FPT",
-                                   format_func=lambda s: f"{s} ({board_of[s]})" if s in board_of else s)
-                qty = f2.number_input("Số lượng", min_value=0, step=100, value=0)
-                cost = f3.number_input("Giá vốn (đồng/cổ phiếu)", min_value=0, step=100, value=0)
-                ok = st.form_submit_button("Thêm vào danh mục", type="primary")
-            if ok:
-                if not sym or qty <= 0 or cost <= 0:
-                    st.error("Cần chọn mã, số lượng lớn hơn 0 và giá vốn lớn hơn 0.")
-                else:
-                    new = pd.DataFrame([{"symbol": sym, "quantity": qty, "cost_price": cost}])
-                    st.session_state.pf, _ = analyze.parse_portfolio(pd.concat([st.session_state.pf, new], ignore_index=True))
-                    st.rerun()
+            f1, f2, f3 = st.columns([2, 1.2, 1.5])
+            f1.selectbox("Mã cổ phiếu", symbols_all, index=None, placeholder="Gõ mã, ví dụ FPT",
+                         format_func=lambda s: f"{s} ({board_of[s]})" if s in board_of else s, key="add_sym")
+            f2.number_input("Số lượng", min_value=0, step=100, key="add_qty")
+            f3.number_input("Giá vốn (đồng/cổ phiếu)", min_value=0, step=100, key="add_cost")
+            st.button("Thêm vào danh mục", type="primary", key="add_btn", on_click=_add_cb, args=("add",))
+            if st.session_state.get("add_err"):
+                st.error(st.session_state["add_err"])
 
         # CSV: mẫu (chỉ dùng mã có thật trong dữ liệu), danh mục hiện tại, danh sách mã đầy đủ
         cand = [("FPT", 1000, 92000), ("VCB", 500, 76000), ("HPG", 2000, 28000),
@@ -516,7 +545,7 @@ with t_pf:
             except Exception as exc:
                 st.error(f"CSV không hợp lệ: {exc}")
 
-        with st.container(border=True):
+        with card_box():
             st.markdown("**Chi tiết danh mục**")
             st.caption("Giá hiện tại là giá đóng cửa phiên gần nhất trong dữ liệu. Muốn sửa số lượng hoặc giá vốn: xóa dòng rồi thêm lại.")
             if res is None:
@@ -583,7 +612,7 @@ with t_risk:
                     "Tiền mặt": "Tiền mặt thấp nghĩa là ít dự phòng khi cần.",
                     "Tương quan": "Các mã đi cùng nhau thì đa dạng hóa yếu.",
                     "Thanh khoản": "Vị thế lớn so với giao dịch bình quân thì khó bán nhanh."}
-            with st.container(border=True):
+            with card_box():
                 st.markdown("**Cảnh báo rủi ro và giải thích**")
                 for a in res["alerts"]:
                     if a["triggered"]:
@@ -595,7 +624,7 @@ with t_risk:
                         st.markdown(f'<div class="al on"><b>Ổn, {escape(a["rule"].lower())}:</b> {escape(a["message"])}</div>',
                                     unsafe_allow_html=True)
             k1, k2 = st.columns(2)
-            with k1.container(border=True):
+            with card_box(k1):
                 st.markdown("**Ma trận tương quan**")
                 st.caption("Tương quan lợi suất ngày. Càng gần 1 thì hai mã càng đi cùng nhau, đa dạng hóa càng yếu.")
                 if len(hold) >= 2:
@@ -604,22 +633,22 @@ with t_risk:
                     st.plotly_chart(fig, width="stretch")
                 else:
                     st.info("Cần ít nhất 2 mã để vẽ ma trận tương quan.")
-            with k2.container(border=True):
+            with card_box(k2):
                 st.markdown("**Mức lỗ ngày có thể gặp (VaR)**")
                 st.caption("Phân phối lợi suất ngày của danh mục. Vạch đỏ là ngưỡng VaR 95%.")
                 fig = px.histogram(res["portfolio_returns"], nbins=40, labels={"value": "Lợi suất ngày"},
                                    color_discrete_sequence=["#3B5BDB"])
-                fig.add_vline(x=-mt["var_95_pct"], line_dash="dash", line_color=RED)
+                fig.add_vline(x=-mt["var_95_pct"], line_dash="dash", line_color=C_DOWN)
                 fig.update_layout(height=300, showlegend=False, margin=dict(l=0, r=0, t=10, b=0))
                 st.plotly_chart(fig, width="stretch")
                 st.markdown(f"**VaR 95% (1 ngày):** {pct(-mt['var_95_pct'], 2)}, tương đương khoảng "
                             f"**{vnd_short(mt['var_95_vnd'])}**. Trong 95% số ngày, mức lỗ không vượt quá mức này (theo dữ liệu quá khứ).")
             fn = hold[["symbol", "foreign_net_20d"]].dropna()
             if len(fn):
-                with st.container(border=True):
+                with card_box():
                     fig = px.bar(fn.assign(**{"Tỷ đồng": fn["foreign_net_20d"] / 1e9}), x="symbol", y="Tỷ đồng",
                                  labels={"symbol": "Mã"}, color=fn["foreign_net_20d"] > 0,
-                                 color_discrete_map={True: TEAL, False: RED}, title="Khối ngoại mua/bán ròng 20 phiên (dương = mua ròng)")
+                                 color_discrete_map={True: C_UP, False: C_DOWN}, title="Khối ngoại mua/bán ròng 20 phiên (dương = mua ròng)")
                     fig.update_layout(height=260, showlegend=False, margin=dict(l=0, r=0, t=40, b=0))
                     st.plotly_chart(fig, width="stretch")
                     st.caption("Chỉ hiện mã có dữ liệu khối ngoại. Thông tin tham khảo, không dùng để chấm điểm.")
@@ -639,7 +668,7 @@ with t_stress:
                 card("Beta danh mục", num(mt["beta"], 2), "Hệ số nhạy với VN-Index")
             with s1[2]:
                 card("Tiền mặt dự phòng", vnd_short(mt["cash"]), "Không bị ảnh hưởng trong mô phỏng")
-            with st.container(border=True):
+            with card_box():
                 st.markdown("**Nếu thị trường giảm thì sao?**")
                 st.caption("Ước lượng tuyến tính: tổng tài sản × Beta danh mục × mức giảm của VN-Index. "
                            "Beta danh mục đã tính cả phần tiền mặt (không biến động) nên không trừ tiền mặt thêm lần nữa.")
@@ -668,7 +697,7 @@ with t_method:
     with _pl:
         params_panel("method", False)
     with _pr:
-        with st.container(border=True):
+        with card_box():
             st.markdown("**Công thức**")
             st.markdown(f"""
 - **Giá trị và lãi/lỗ** = số lượng × giá hiện tại; so với giá vốn.
@@ -681,7 +710,7 @@ with t_method:
 - **Thanh khoản** = giá trị vị thế ÷ giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên.
 - **Mô phỏng** = tổng tài sản × Beta danh mục × mức giảm của VN-Index. Tỷ trọng giữ cố định, tiền mặt không sinh lời.
 """)
-    with st.container(border=True):
+    with card_box():
         st.markdown("**Trạng thái dữ liệu**")
         st.caption("Số liệu lấy thật từ bước làm sạch và nhật ký tải, không phải nhãn mặc định.")
         it = qs.get("issues_by_type", {})
@@ -708,7 +737,7 @@ with t_method:
         if ul.exists():
             with st.expander("Nhật ký tải dữ liệu gần nhất"):
                 st.dataframe(pd.read_csv(ul).tail(15), hide_index=True, width="stretch")
-    with st.container(border=True):
+    with card_box():
         st.markdown("**Giới hạn và sử dụng có trách nhiệm**")
         st.markdown(f"""
 - {config.DISCLAIMER}
