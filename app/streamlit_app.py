@@ -11,6 +11,7 @@ import json
 from datetime import date, datetime, timedelta
 from html import escape
 
+import re
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -39,56 +40,95 @@ def card_box(parent=None):
 SEVERITY = {"Tập trung": "Cao", "Thanh khoản": "Cao"}   # các quy tắc còn lại là "Chú ý"
 
 st.set_page_config(page_title="Portfolio Health", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
-st.markdown(f"""
-<style>
-:root {{--ph-navy:#14213D; --ph-teal:#0F766E; --ph-muted:#55607A; --ph-red:#C2410C; --ph-amber:#B45309; --ph-line:#DDE2EC;
-        --ph-bg:#FFFFFF; --ph-txt:#14213D; --ph-soft:#EEF1F6; --ph-page:#F3F5F8; --ph-card:#FFFFFF; --ph-btn:#FFFFFF}}
-:root[data-ph="dark"] {{--ph-navy:#16233F; --ph-teal:#2DD4BF; --ph-muted:#9AA6BF; --ph-red:#FB923C; --ph-amber:#FBBF24; --ph-line:#2A3345;
-        --ph-bg:#0E1117; --ph-txt:#E6EAF2; --ph-soft:#1A1F2B; --ph-page:#0E1117; --ph-card:#0E1117; --ph-btn:#04201C}}
-[data-testid="stAppViewContainer"], [data-testid="stHeader"] {{background:{PAGE}}}
-.block-container {{max-width:1250px; padding-top:3rem; padding-bottom:3rem}}
-.ph-hero {{background:{NAVY}; color:#fff; border-radius:14px 14px 0 0; padding:22px 28px 14px; margin-bottom:0;
-          display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap}}
-.ph-hero h1 {{color:#fff; margin:0 0 6px; font-size:1.9rem}}
-.ph-hero p {{color:#C9D2E6; margin:0; font-size:.92rem; max-width:620px}}
-.ph-hero .r {{font-size:.82rem; color:#C9D2E6; text-align:left; min-width:300px}}
-.ph-pill {{display:inline-block; border-radius:999px; padding:4px 12px; font-size:.82rem; font-weight:650; margin-bottom:6px}}
-.p-ok {{background:#E3F4F1; color:#0B4D47}} .p-warn {{background:#FFF1C9; color:#5A3A00}} .p-bad {{background:#FDE8DC; color:#6B2503}}
-.ph-card {{background:{BG}; border:1px solid {LINE}; border-radius:12px; padding:14px 16px; min-height:112px; margin-bottom:10px}}
-.ph-card .l {{color:{MUTED}; font-size:.8rem}} .ph-card .v {{color:{TXT}; font-size:1.5rem; font-weight:750; line-height:1.3}}
-.ph-card .s {{color:{MUTED}; font-size:.78rem}}
-.ph-rate {{font-size:1.9rem; font-weight:800; line-height:1.2}}
-.chip {{display:inline-block; border-radius:6px; padding:2px 9px; font-size:.75rem; font-weight:650; margin:4px 4px 0 0}}
-.c-bad {{background:#FDE8DC; color:#6B2503}} .c-mid {{background:#FFF1C9; color:#5A3A00}} .c-ok {{background:#E3F4F1; color:#0B4D47}}
-.al {{border-radius:8px; padding:10px 14px; margin-bottom:8px; font-size:.92rem}}
-.al.cao {{background:#FDE8DC; color:#4a1c07}} .al.chuy {{background:#FFF1C9; color:#4a3200}} .al.on {{background:#E3F4F1; color:#0B4D47}}
-.ph-note {{color:{MUTED}; font-size:.82rem}}
-.up {{color:{TEAL}; font-weight:650}} .down {{color:{RED}; font-weight:650}}
-table.ph {{width:100%; border-collapse:collapse; font-size:.9rem}}
-table.ph th {{text-align:right; color:{MUTED}; font-weight:600; padding:8px; border-bottom:1px solid {LINE}}}
-table.ph td {{text-align:right; padding:8px; border-bottom:1px solid {LINE}}}
-table.ph th:first-child, table.ph td:first-child {{text-align:left; font-weight:650}}
-table.ph th.l, table.ph td.l {{text-align:left}}
-table.ph, table.ph th, table.ph td {{border-left:none !important; border-right:none !important; border-top:none !important}}
-table.pf tr {{height:46px}} table.pf tr.h {{height:40px}}
-.st-key-delcol {{gap:0 !important}}
-.st-key-delcol [data-testid="stElementContainer"] {{height:46px; display:flex; align-items:center; margin:0}}
-.st-key-delcol [data-testid="stElementContainer"]:first-child {{height:40px}}
-.st-key-delcol button {{min-height:32px; padding:2px 10px; color:{RED}; border:1px solid {LINE}; background:{BG}}}
-.bd {{display:inline-block; border-radius:999px; padding:2px 12px; font-size:.78rem; font-weight:700}}
-.bd.ok {{background:#E3F4F1; color:#0B4D47}} .bd.warn {{background:#FFF1C9; color:#5A3A00}} .bd.na {{background:{SOFT}; color:{MUTED}}}
-[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {{display:none}}
-[role="tablist"] {{background:{NAVY}; border-radius:0 0 14px 14px; padding:0 22px; gap:6px; margin-bottom:14px; border-bottom:none !important}}
-[data-testid="stTab"] {{color:#C9D2E6 !important; font-weight:650; border-radius:10px 10px 0 0; padding:10px 18px; background:transparent; border-bottom:none !important; box-shadow:none !important}}
-[data-testid="stTab"] p, [data-testid="stTab"] span {{color:inherit !important}}
-[data-testid="stTab"][aria-selected="true"] {{background:{PAGE} !important; color:{TXT} !important}}
-[data-testid="stTab"]::after, [data-testid="stTab"]::before, [role="tablist"]::after, [role="tablist"]::before {{display:none !important}}
-[role="tablist"] > div[aria-hidden], [role="tablist"] > span {{display:none !important}}
-[class*="st-key-card_"] {{background:{CARD} !important; border-radius:12px; border:1px solid {LINE}}}
-[data-testid="stNumberInputStepUp"], [data-testid="stNumberInputStepDown"] {{display:none}}
-button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {{background:{TEAL}; border-color:{TEAL}; color:var(--ph-btn)}}
-</style>
-""", unsafe_allow_html=True)
+_CSS = r"""@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+:root {
+  --ph-page:#FBFAF7; --ph-card:#FBFAF7; --ph-bg:#FBFAF7; --ph-txt:#1F2328; --ph-muted:#5B6068; --ph-line:#D9D5CC; --ph-soft:#EDE9DF;
+  --ph-acc:#1F3A5F; --ph-acc-txt:#FFFFFF; --ph-btn:#FFFFFF; --ph-navy:#1F3A5F; --ph-red:#A4381C; --ph-teal:#1F6B4F; --ph-amber:#8A5A00;
+  --ph-mark:#FCE3A8;
+  --amber-bg:#FFF1CF; --amber-bar:#D99A1E; --amber-fg:#6B4400; --orange-bg:#FBE3DA; --orange-bar:#C2410C; --orange-fg:#8C2F0C;
+  --blue-bg:#DEEBF8; --blue-bar:#1F5FA8; --blue-fg:#123C70; --purple-bg:#EBE1F6; --purple-bar:#7A4FB0; --purple-fg:#4A2A78;
+  --green-bg:#DDF0E6; --green-bar:#2E8B57; --green-fg:#14573A; --gray-bg:#ECEAE3; --gray-bar:#8A8F98; --gray-fg:#3B4047;
+  --al-cao-bg:#FBE3DA; --al-cao-fg:#4A1C07; --al-chuy-bg:#FFF1CF; --al-chuy-fg:#4A3200; --al-on-bg:#DDF0E6; --al-on-fg:#14573A;
+  --sev-cao-bg:#B4381A; --sev-cao-fg:#FFFFFF; --sev-chuy-bg:#F2C14E; --sev-chuy-fg:#3D2A00; --sev-on-bg:#2E8B57; --sev-on-fg:#FFFFFF;
+}
+:root[data-ph="dark"] {
+  --ph-page:#0F1419; --ph-card:#0F1419; --ph-bg:#0F1419; --ph-txt:#E3E8EF; --ph-muted:#8F9AA8; --ph-line:#232B35; --ph-soft:#1A222C;
+  --ph-acc:#E8B65F; --ph-acc-txt:#1A1405; --ph-btn:#1A1405; --ph-navy:#E8B65F; --ph-red:#F2874E; --ph-teal:#5FC49A; --ph-amber:#E8B65F;
+  --ph-mark:#4A3A12;
+  --amber-bg:#2A2316; --amber-bar:#E8B65F; --amber-fg:#F0D9A8; --orange-bg:#2B1B14; --orange-bar:#F2874E; --orange-fg:#F6C4A8;
+  --blue-bg:#14222F; --blue-bar:#5AA9F0; --blue-fg:#B5D6F5; --purple-bg:#221A2E; --purple-bar:#B58CF0; --purple-fg:#D8C5F5;
+  --green-bg:#14261F; --green-bar:#5FC49A; --green-fg:#B2E4CF; --gray-bg:#1A222C; --gray-bar:#8F9AA8; --gray-fg:#C5CCD6;
+  --al-cao-bg:#2B1B14; --al-cao-fg:#F6C4A8; --al-chuy-bg:#2A2316; --al-chuy-fg:#F0D9A8; --al-on-bg:#14261F; --al-on-fg:#B2E4CF;
+  --sev-cao-bg:#F2874E; --sev-cao-fg:#0F1419; --sev-chuy-bg:#E8B65F; --sev-chuy-fg:#0F1419; --sev-on-bg:#5FC49A; --sev-on-fg:#0F1419;
+}
+html, body, .stApp, button, input, textarea, [data-baseweb] {font-family:'IBM Plex Sans', sans-serif}
+h1, h2, h3 {font-family:'Newsreader', serif !important}
+[data-testid="stAppViewContainer"], [data-testid="stHeader"] {background:var(--ph-page)}
+.block-container {max-width:1250px; padding-top:3rem; padding-bottom:3rem}
+.ph-mast {display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; border-bottom:2px solid var(--ph-txt); padding-bottom:10px}
+.ph-mast .t {font-family:'Newsreader', serif; font-size:1.9rem; font-weight:600; letter-spacing:-.01em; color:var(--ph-txt)}
+.ph-mast .m {font-size:.8rem; color:var(--ph-muted)}
+.ph-sub {font-size:.78rem; color:var(--ph-muted); margin:6px 0 0}
+.ph-pill {display:inline-block; border-radius:3px; padding:2px 10px; font-size:.78rem; font-weight:600; margin-right:8px}
+.p-ok {background:#E3F4F1; color:#0B4D47} .p-warn {background:#FFF1C9; color:#5A3A00} .p-bad {background:#FDE8DC; color:#6B2503}
+.ph-k {font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--ph-muted); margin-bottom:6px}
+.ph-verdict {font-family:'Newsreader', serif; font-weight:400; font-size:2.1rem !important; line-height:1.2; padding:0 !important; margin:0 0 12px; letter-spacing:-.01em; color:var(--ph-txt)}
+.ph-verdict mark {background:var(--ph-mark); color:inherit; padding:0 6px}
+.ph-lead {color:var(--ph-muted); font-size:.95rem; max-width:640px}
+.ph-side {border-left:1px solid var(--ph-line); padding-left:28px}
+.ph-total {font-family:'IBM Plex Mono', monospace; font-size:2.3rem; font-weight:500; line-height:1.15; color:var(--ph-txt)}
+.ph-h {font-family:'Newsreader', serif; font-size:1.3rem !important; font-weight:600; margin:6px 0 2px; padding:0 !important; color:var(--ph-txt)}
+.ph-hsub {color:var(--ph-muted); font-size:.8rem; margin-bottom:8px}
+.ph-card {background:var(--ph-card); border:1px solid var(--ph-line); border-radius:0; padding:14px 16px; min-height:104px; margin-bottom:10px}
+.ph-card.t {border:none; border-top:4px solid var(--tb); background:var(--tbg)}
+.ph-card .l {color:var(--tf, var(--ph-muted)); font-size:.8rem}
+.ph-card .v {color:var(--tf, var(--ph-txt)); font-size:1.55rem; font-weight:500; line-height:1.3; font-family:'IBM Plex Mono', monospace}
+.ph-card .s {color:var(--tf, var(--ph-muted)); font-size:.78rem}
+.t-amber {--tbg:var(--amber-bg); --tb:var(--amber-bar); --tf:var(--amber-fg)} .t-orange {--tbg:var(--orange-bg); --tb:var(--orange-bar); --tf:var(--orange-fg)}
+.t-blue {--tbg:var(--blue-bg); --tb:var(--blue-bar); --tf:var(--blue-fg)} .t-purple {--tbg:var(--purple-bg); --tb:var(--purple-bar); --tf:var(--purple-fg)}
+.t-green {--tbg:var(--green-bg); --tb:var(--green-bar); --tf:var(--green-fg)} .t-gray {--tbg:var(--gray-bg); --tb:var(--gray-bar); --tf:var(--gray-fg)}
+.chip {display:inline-block; border-radius:3px; padding:2px 9px; font-size:.75rem; font-weight:600; margin:4px 4px 0 0}
+.c-bad {background:var(--al-cao-bg); color:var(--al-cao-fg)} .c-mid {background:var(--al-chuy-bg); color:var(--al-chuy-fg)} .c-ok {background:var(--al-on-bg); color:var(--al-on-fg)}
+.al {border-radius:3px; padding:10px 14px; margin-bottom:8px; font-size:.92rem}
+.al.cao {background:var(--al-cao-bg); color:var(--al-cao-fg)} .al.chuy {background:var(--al-chuy-bg); color:var(--al-chuy-fg)} .al.on {background:var(--al-on-bg); color:var(--al-on-fg)}
+.al-list {border-top:1px solid var(--ph-txt)}
+.al-row {display:flex; gap:14px; padding:11px 0; border-bottom:1px solid var(--ph-line); font-size:.9rem}
+.sev {font-family:'IBM Plex Mono', monospace; font-size:.74rem; font-weight:500; min-width:56px; text-align:center; padding:1px 0; align-self:flex-start; flex:0 0 56px}
+.sev.cao {background:var(--sev-cao-bg); color:var(--sev-cao-fg)} .sev.chuy {background:var(--sev-chuy-bg); color:var(--sev-chuy-fg)} .sev.on {background:var(--sev-on-bg); color:var(--sev-on-fg)}
+.bar-row {display:grid; grid-template-columns:72px 1fr 56px; gap:12px; align-items:center; margin-bottom:9px}
+.bar-track {height:14px; background:var(--ph-soft)} .bar-fill {height:14px}
+.bar-v {font-family:'IBM Plex Mono', monospace; text-align:right; font-size:.85rem}
+.ph-foot {margin-top:28px; padding-top:12px; border-top:1px solid var(--ph-line); font-size:.78rem; color:var(--ph-muted)}
+.ph-note {color:var(--ph-muted); font-size:.82rem}
+.up {color:var(--ph-teal); font-weight:600} .down {color:var(--ph-red); font-weight:600}
+table.ph {width:100%; border-collapse:collapse; font-size:.9rem}
+table.ph th {text-align:right; color:var(--ph-muted); font-weight:500; padding:8px; border-bottom:1px solid var(--ph-txt); border-top:1px solid var(--ph-txt); font-size:.8rem}
+table.ph td {font-family:'IBM Plex Mono', monospace; text-align:right; padding:8px; border-bottom:1px solid var(--ph-line)}
+table.ph th:first-child, table.ph td:first-child {text-align:left; font-weight:600; font-family:'IBM Plex Sans', sans-serif}
+table.ph th.l, table.ph td.l {text-align:left}
+table.ph td.l {font-family:'IBM Plex Sans', sans-serif}
+table.ph, table.ph th, table.ph td {border-left:none !important; border-right:none !important}
+table.ph tr:hover td {background:transparent}
+table.pf tr {height:46px} table.pf tr.h {height:40px}
+.st-key-delcol {gap:0 !important}
+.st-key-delcol [data-testid="stElementContainer"] {height:46px; display:flex; align-items:center; margin:0}
+.st-key-delcol [data-testid="stElementContainer"]:first-child {height:40px}
+.st-key-delcol button {min-height:32px; padding:2px 10px; color:var(--ph-red); border:1px solid var(--ph-line); background:var(--ph-card)}
+.bd {display:inline-block; border-radius:3px; padding:2px 10px; font-size:.78rem; font-weight:600}
+.bd.ok {background:var(--green-bg); color:var(--green-fg)} .bd.warn {background:var(--amber-bg); color:var(--amber-fg)} .bd.na {background:var(--ph-soft); color:var(--ph-muted)}
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {display:none}
+[role="tablist"] {background:transparent; border-radius:0; padding:0; gap:28px; margin:8px 0 24px; border-bottom:1px solid var(--ph-line) !important}
+[data-testid="stTab"] {color:var(--ph-muted) !important; font-weight:600; border-radius:0; padding:12px 0; background:transparent !important; border-bottom:3px solid transparent !important; margin-bottom:-1px; box-shadow:none !important}
+[data-testid="stTab"] p, [data-testid="stTab"] span {color:inherit !important}
+[data-testid="stTab"][aria-selected="true"] {color:var(--ph-txt) !important; border-bottom:3px solid var(--ph-acc) !important}
+[data-testid="stTab"]::after, [data-testid="stTab"]::before, [role="tablist"]::after, [role="tablist"]::before {display:none !important}
+[role="tablist"] > div[aria-hidden], [role="tablist"] > span {display:none !important}
+[class*="st-key-card_"] {background:var(--ph-card) !important; border-radius:3px; border:1px solid var(--ph-line)}
+[data-testid="stNumberInputStepUp"], [data-testid="stNumberInputStepDown"] {display:none}
+button[data-testid="stBaseButton-primaryFormSubmit"], button[data-testid="stBaseButton-primary"] {background:var(--ph-acc); border-color:var(--ph-acc); color:var(--ph-acc-txt)}
+[data-testid="stExpander"] {border:1px solid var(--ph-line); border-radius:3px; background:transparent}
+"""
+st.markdown("<style>" + _CSS + "</style>", unsafe_allow_html=True)
 
 
 _THEME_JS = """<script>
@@ -141,9 +181,14 @@ def dmy(iso: str) -> str:
     return datetime.strptime(iso[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
 
 
+CARD_TONE = {"Beta": "amber", "Biến động": "orange", "Sharpe": "blue", "Mức tập trung": "purple", "Tập trung": "purple",
+             "Lãi/lỗ": "green", "Tổng giá trị": "blue", "Giá trị": "blue", "Tiền mặt": "gray"}
+
+
 def card(label: str, value: str, sub: str = "", color: str | None = None) -> None:
+    tone = next((v for k, v in CARD_TONE.items() if label.startswith(k)), "gray")
     style = f' style="color:{color}"' if color else ""
-    st.markdown(f'<div class="ph-card"><div class="l">{escape(label)}</div>'
+    st.markdown(f'<div class="ph-card t t-{tone}"><div class="l">{escape(label)}</div>'
                 f'<div class="v"{style}>{escape(value)}</div><div class="s">{escape(sub)}</div></div>',
                 unsafe_allow_html=True)
 
@@ -301,15 +346,11 @@ if problems and pcls == "p-ok":
     pcls = "p-warn"
 upd = datetime.fromtimestamp(stamp, now_vn().tzinfo).strftime("%d/%m/%Y %H:%M")
 st.markdown(f"""
-<div class="ph-hero">
-  <div><h1>Portfolio Health</h1>
-  <p>Kiểm tra sức khỏe danh mục cổ phiếu của bạn: lời hay lỗ, tập trung vào đâu, rủi ro so với thị trường
-  và nếu thị trường giảm thì thiệt hại bao nhiêu.</p></div>
-  <div class="r"><span class="ph-pill {pcls}">{escape(pill)}</span><br>
-  Cập nhật file dữ liệu: {upd} (giờ Việt Nam, UTC+7)<br>
-  Nguồn: SSI API v3 (lưu trên máy, không phải thời gian thực) · {len(symbols_all)} mã có giá<br>
-  {escape(' · '.join(problems)) if problems else 'Kiểm tra chất lượng: chưa phát hiện vấn đề'}</div>
-</div>""", unsafe_allow_html=True)
+<div class="ph-mast"><div class="t">Portfolio Health</div>
+<div class="m"><span class="ph-pill {pcls}">{escape(pill)}</span>SSI API v3 · giờ Việt Nam (UTC+7) · {len(symbols_all)} mã có giá</div></div>
+<div class="ph-sub" style="font-size:.9rem;color:var(--ph-txt);margin-top:8px">Kiểm tra sức khỏe danh mục cổ phiếu: lời hay lỗ, tập trung vào đâu, rủi ro so với thị trường và thiệt hại nếu thị trường giảm. Dành cho nhà đầu tư cá nhân muốn tự rà soát danh mục của mình.</div>
+<div class="ph-sub">Cập nhật file dữ liệu: {upd} · {escape(' · '.join(problems)) if problems else 'kiểm tra chất lượng: chưa phát hiện vấn đề'} · lưu trên máy, không phải thời gian thực</div>
+""", unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------- tham số (đồng bộ giữa các tab)
 DEFAULTS = {"cash_m": st.session_state.get("cash_m", 0.0), "rf": config.RISK_FREE_RATE * 100,
@@ -415,74 +456,119 @@ def need_result() -> bool:
 
 # ----------------------------------------------------------------------------- tổng quan
 with t_ov:
-    _pl, _pr = st.columns([1, 3.6])
-    with _pl:
-        params_panel("ov", True)
-    with _pr:
-        if need_result():
-            mt, hold = res["metrics"], res["holdings"]
-            trig = [a for a in res["alerts"] if a["triggered"]]
-            n_cao = sum(1 for a in trig if SEVERITY.get(a["rule"]) == "Cao")
-            n_chuy = len(trig) - n_cao
-            label = res["overall"]["label"].split(":")[0].split(" —")[0].strip()
-            color = {"Tốt": TEAL}.get(label, RED if res["overall"]["triggered"] >= 3 else AMBER)
-            left, right = st.columns([1.05, 3])
-            with left:
-                st.markdown(f'<div class="ph-card" style="min-height:236px"><div class="l">Đánh giá chung</div>'
-                            f'<div class="ph-rate" style="color:{color}">{escape(label)}</div>'
-                            f'<span class="chip c-bad">{n_cao} cảnh báo cao</span>'
-                            f'<span class="chip c-mid">{n_chuy} chú ý</span>'
-                            f'<div class="s" style="margin-top:10px">Đếm theo số quy tắc rủi ro bị chạm (tối đa 6), '
-                            f'không phải điểm số tự đặt. Xem chi tiết ở tab Phân tích rủi ro.</div></div>',
-                            unsafe_allow_html=True)
-            with right:
-                r1 = st.columns(3)
-                with r1[0]:
-                    card("Tổng giá trị danh mục", vnd_short(mt["total_assets"]), f"Gồm {vnd_short(mt['cash'])} tiền mặt")
-                with r1[1]:
-                    card("Lãi/lỗ so với giá vốn", pct(mt["pnl_pct"], 1, True), f"{vnd_short(mt['pnl'])} trên cổ phiếu",
-                         TEAL if mt["pnl"] >= 0 else RED)
-                with r1[2]:
-                    card("Beta danh mục", num(mt["beta"], 2),
-                         "Nhạy hơn thị trường chung" if mt["beta"] > 1 else "Ít nhạy hơn thị trường chung")
-                r2 = st.columns(3)
-                with r2[0]:
-                    card("Biến động (năm)", pct(mt["vol_annual"]), f"VN-Index: {pct(mt['index_vol_annual'])}")
-                with r2[1]:
-                    card("Sharpe Ratio", num(mt["sharpe"], 2), f"Lãi suất phi rủi ro {pct(mt['risk_free'])}")
-                with r2[2]:
-                    card("Mức tập trung (HHI)", num(mt["hhi"], 3), f"Tương đương {num(mt['effective_n'], 1)} mã hiệu dụng")
-            if trig:
-                t0 = trig[0]
-                sev = "cao" if SEVERITY.get(t0["rule"]) == "Cao" else "chuy"
-                more = f" Còn {len(trig) - 1} điều cần chú ý ở tab Phân tích rủi ro." if len(trig) > 1 else ""
-                st.markdown(f'<div class="al {sev}"><b>Cảnh báo nổi bật, {escape(t0["rule"].lower())}:</b> '
-                            f'{escape(t0["message"])}.{more}</div>', unsafe_allow_html=True)
-            else:
-                st.markdown('<div class="al on"><b>Ổn:</b> không quy tắc nào bị chạm với các ngưỡng hiện tại.</div>',
-                            unsafe_allow_html=True)
-            c1, c2 = st.columns(2)
-            with card_box(c1):
-                st.markdown("**Cơ cấu danh mục**")
-                st.caption("Tỷ trọng theo giá trị hiện tại.")
-                pie = pd.concat([hold[["symbol", "market_value"]].rename(columns={"symbol": "Mã", "market_value": "Giá trị"}),
-                                 pd.DataFrame({"Mã": ["Tiền mặt"], "Giá trị": [mt["cash"]]})])
-                fig = px.pie(pie, names="Mã", values="Giá trị", hole=0.6)
-                fig.update_traces(textinfo="percent")
-                fig.add_annotation(text=f"Tổng<br><b>{vnd_short(mt['total_assets'])}</b>", showarrow=False,
-                                   font=dict(size=14))
-                fig.update_layout(height=330, margin=dict(l=0, r=0, t=10, b=0))
-                st.plotly_chart(fig, width="stretch")
-            with card_box(c2):
-                st.markdown("**Hiệu suất so với VN-Index**")
-                cum = pd.DataFrame({"Danh mục": (1 + res["portfolio_returns"]).cumprod() * 100,
-                                    "VN-Index": (1 + res["index_returns"]).cumprod() * 100})
-                st.caption(f"Cả hai quy về 100 tại đầu kỳ. Danh mục: {pct(cum['Danh mục'].iloc[-1] / 100 - 1, 1, True)} · "
-                           f"VN-Index: {pct(cum['VN-Index'].iloc[-1] / 100 - 1, 1, True)}. "
-                           "Danh mục giả định giữ nguyên tỷ trọng hiện tại.")
-                fig = px.line(cum, color_discrete_sequence=[C_UP, C_LINE2], labels={"value": "", "date": "", "variable": ""})
-                fig.update_layout(height=330, margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=-0.15))
-                st.plotly_chart(fig, width="stretch")
+    with st.expander("Nhập danh mục và tham số", expanded=len(st.session_state.pf) == 0):
+        _pl, _ = st.columns([1.2, 3])
+        with _pl:
+            params_panel("ov", True)
+    if need_result():
+        mt, hold = res["metrics"], res["holdings"]
+        trig = [a for a in res["alerts"] if a["triggered"]]
+        n_cao = sum(1 for a in trig if SEVERITY.get(a["rule"]) == "Cao")
+        n_chuy = len(trig) - n_cao
+
+        def _vn(msg: str) -> str:
+            return re.sub(r"(\d)\.(\d)", r"\1,\2", msg)
+
+        if not trig:
+            headline = 'Danh mục ổn: <mark>không quy tắc rủi ro nào bị chạm</mark>.'
+        else:
+            lead_in = "Danh mục có rủi ro cao" if res["overall"]["triggered"] >= 3 else "Danh mục cần chú ý"
+            headline = f'{lead_in}: <mark>{escape(_vn(trig[0]["message"]))}</mark>.'
+        others = " ".join(escape(_vn(a["message"])) + "." for a in trig[1:3])
+        drop = mt["total_assets"] * mt["beta"] * 0.10
+        lead_txt = (f'{others} Nếu VN-Index giảm 10%, danh mục có xu hướng giảm khoảng {pct(mt["beta"] * 0.10)} '
+                    f'(khoảng {vnd_short(drop)}), ước tính theo Beta với tỷ trọng giữ cố định.').strip()
+        pnl_cls = "up" if mt["pnl"] >= 0 else "down"
+        v1, v2 = st.columns([1.7, 1], gap="large")
+        v1.markdown(f'<div class="ph-k">Kết luận</div><h1 class="ph-verdict">{headline}</h1>'
+                    f'<div class="ph-lead">{lead_txt}</div>'
+                    f'<div style="margin-top:8px"><span class="chip c-bad">{n_cao} cảnh báo cao</span>'
+                    f'<span class="chip c-mid">{n_chuy} chú ý</span></div>', unsafe_allow_html=True)
+        v2.markdown(f'<div class="ph-side"><div class="ph-k">Tổng tài sản</div>'
+                    f'<div class="ph-total">{num(mt["total_assets"] / 1e6, 1)} tr</div>'
+                    f'<div class="{pnl_cls}" style="font-family:\'IBM Plex Mono\',monospace;margin-top:6px">'
+                    f'{"+" if mt["pnl"] >= 0 else ""}{num(mt["pnl"] / 1e6, 1)} tr ({pct(mt["pnl_pct"], 1, True)}) so với giá vốn</div>'
+                    f'<div class="ph-hsub" style="margin-top:4px">Gồm {num(mt["cash"] / 1e6, 1)} tr tiền mặt</div></div>',
+                    unsafe_allow_html=True)
+        st.write("")
+        k = st.columns(4, gap="medium")
+        with k[0]:
+            card("Beta danh mục", num(mt["beta"], 2), "Nhạy hơn thị trường chung" if mt["beta"] > 1 else "Ít nhạy hơn thị trường chung")
+        with k[1]:
+            card("Biến động (năm)", pct(mt["vol_annual"]), f"VN-Index: {pct(mt['index_vol_annual'])}")
+        with k[2]:
+            card("Sharpe Ratio", num(mt["sharpe"], 2), f"Lãi suất phi rủi ro {pct(mt['risk_free'])}")
+        with k[3]:
+            card("Mức tập trung (HHI)", num(mt["hhi"], 3), f"Tương đương {num(mt['effective_n'], 1)} mã hiệu dụng")
+        st.write("")
+
+        t1, t2 = st.columns([1.5, 1], gap="large")
+        with t1:
+            st.markdown('<h2 class="ph-h">Chi tiết danh mục</h2><div class="ph-hsub">Giá hiện tại là giá đóng cửa phiên '
+                        'gần nhất. Giá trị tính theo triệu đồng.</div>', unsafe_allow_html=True)
+            hdr = "".join(f'<th class="{"l" if i in (0, 7) else ""}">{t}</th>' for i, t in enumerate(
+                ["Mã", "Số lượng", "Giá vốn", "Giá hiện tại", "Giá trị", "Lãi/lỗ", "Tỷ trọng", "Thanh khoản"]))
+            body = ""
+            for r in hold.itertuples():
+                cls = "up" if r.pnl_pct >= 0 else "down"
+                wcls = "down" if r.weight > st.session_state["conc"] / 100 else ""
+                lr = r.liquidity_ratio
+                badge = ('<span class="bd na">Chưa rõ</span>' if pd.isna(lr) else
+                         '<span class="bd ok">Đủ</span>' if lr <= config.LIQUIDITY_MAX else '<span class="bd warn">Thấp</span>')
+                body += (f'<tr><td>{escape(r.symbol)}</td><td>{num(r.quantity)}</td><td>{num(r.cost_price)}</td>'
+                         f'<td>{num(r.last_price)}</td><td>{num(r.market_value / 1e6, 1)}</td>'
+                         f'<td class="{cls}">{pct(r.pnl_pct, 1, True)}</td><td class="{wcls}">{pct(r.weight)}</td>'
+                         f'<td class="l">{badge}</td></tr>')
+            ccls = "down" if mt["cash_weight"] < config.CASH_MIN else ""
+            body += (f'<tr><td>Tiền mặt</td><td>–</td><td>–</td><td>–</td><td>{num(mt["cash"] / 1e6, 1)}</td><td>–</td>'
+                     f'<td class="{ccls}">{pct(mt["cash_weight"])}</td><td class="l">–</td></tr>')
+            st.markdown(f'<div style="overflow-x:auto"><table class="ph"><tr>{hdr}</tr>{body}</table></div>',
+                        unsafe_allow_html=True)
+        with t2:
+            st.markdown('<h2 class="ph-h">Cảnh báo</h2><div class="ph-hsub">Đếm theo số quy tắc rủi ro bị chạm, '
+                        'không phải điểm số tự đặt.</div>', unsafe_allow_html=True)
+            rows = ""
+            for a in trig:
+                sv = "cao" if SEVERITY.get(a["rule"]) == "Cao" else "chuy"
+                rows += (f'<div class="al-row"><span class="sev {sv}">{"CAO" if sv == "cao" else "CHÚ Ý"}</span>'
+                         f'<span><b>{escape(a["rule"])}.</b> {escape(_vn(a["message"]))}.</span></div>')
+            ok_rules = [a["rule"].lower() for a in res["alerts"] if not a["triggered"]]
+            if ok_rules:
+                rows += (f'<div class="al-row"><span class="sev on">ỔN</span>'
+                         f'<span>Không bị chạm: {escape(", ".join(ok_rules))}.</span></div>')
+            st.markdown(f'<div class="al-list">{rows}</div>', unsafe_allow_html=True)
+
+        st.write("")
+        b1, b2 = st.columns([1, 1.25], gap="large")
+        with b1:
+            st.markdown('<h2 class="ph-h">Cơ cấu theo tài sản</h2>', unsafe_allow_html=True)
+            pal = ["#1F5FA8", "#2E8B57", "#7A4FB0", "#D99A1E", "#0E7490", "#BE185D", "#4D7C0F", "#9A3412"]
+            bars = ""
+            for i, r in enumerate(hold.sort_values("weight", ascending=False).itertuples()):
+                over = r.weight > st.session_state["conc"] / 100
+                col = "var(--ph-red)" if over else pal[i % len(pal)]
+                bars += (f'<div class="bar-row"><b>{escape(r.symbol)}</b><div class="bar-track"><div class="bar-fill" '
+                         f'style="width:{min(r.weight, 1) * 100:.1f}%;background:{col}"></div></div>'
+                         f'<span class="bar-v">{pct(r.weight)}</span></div>')
+            bars += (f'<div class="bar-row"><b>Tiền mặt</b><div class="bar-track"><div class="bar-fill" '
+                     f'style="width:{min(mt["cash_weight"], 1) * 100:.1f}%;background:#8A8F98"></div></div>'
+                     f'<span class="bar-v">{pct(mt["cash_weight"])}</span></div>')
+            st.markdown(bars + f'<div class="ph-hsub" style="margin-top:10px">Thanh đỏ là mã vượt ngưỡng cảnh báo '
+                        f'tập trung ({st.session_state["conc"]}%).</div>', unsafe_allow_html=True)
+        with b2:
+            cum = pd.DataFrame({"Danh mục": (1 + res["portfolio_returns"]).cumprod() * 100,
+                                "VN-Index": (1 + res["index_returns"]).cumprod() * 100})
+            st.markdown('<h2 class="ph-h">Hiệu suất so với VN-Index</h2>'
+                        f'<div class="ph-hsub">Cả hai quy về 100 tại đầu kỳ. Danh mục: '
+                        f'{pct(cum["Danh mục"].iloc[-1] / 100 - 1, 1, True)} · VN-Index: '
+                        f'{pct(cum["VN-Index"].iloc[-1] / 100 - 1, 1, True)}. Danh mục giả định giữ nguyên tỷ trọng hiện tại.</div>',
+                        unsafe_allow_html=True)
+            fig = px.line(cum, color_discrete_sequence=["#2F6FBF", "#8A8F98"], labels={"value": "", "date": "", "variable": ""})
+            fig.update_traces(line_width=2.5)
+            fig.update_layout(height=300, margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=-0.15))
+            st.plotly_chart(fig, width="stretch")
+        st.markdown('<div class="ph-foot">Công cụ học tập, không phải khuyến nghị đầu tư. '
+                    'Không kết nối tài khoản chứng khoán và không đặt lệnh.</div>', unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------- quản lý danh mục
 with t_pf:
@@ -738,11 +824,26 @@ with t_method:
             with st.expander("Nhật ký tải dữ liệu gần nhất"):
                 st.dataframe(pd.read_csv(ul).tail(15), hide_index=True, width="stretch")
     with card_box():
+        st.markdown("**Cơ sở của các ngưỡng cảnh báo**")
+        st.markdown(f"""
+| Quy tắc | Ngưỡng | Cơ sở |
+|---|---|---|
+| Tập trung | một mã > {config.CONCENTRATION_MAX:.0%} tổng tài sản | Nguyên tắc đa dạng hóa của Markowitz (1952). Ngưỡng là quy ước thực hành, người dùng chỉnh được ở thanh tham số. Bảng kiểm thử độ nhạy trong báo cáo. |
+| Beta | danh mục > {config.BETA_MAX} | Beta > 1 nghĩa là biến động mạnh hơn thị trường. 1,2 nghĩa là mạnh hơn khoảng 20%. Quy ước thực hành, chỉnh được. |
+| Tiền mặt | < {config.CASH_MIN:.0%} tổng tài sản | Mức đệm tối thiểu để không phải bán gấp khi thị trường giảm. Quy ước thực hành, chỉnh được. |
+| Tương quan | cặp mã > {config.CORR_MAX} | Theo cách phân loại thường dùng: |r| ≥ 0,8 là tương quan rất mạnh, hai mã gần như đi cùng nhau. |
+| Thanh khoản | vị thế > {config.LIQUIDITY_MAX:.0%} giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên | Quy ước thực hành: bán lượng lớn hơn vài % thanh khoản ngày dễ làm giá trượt. Không phải quy định của HOSE hay SSI. |
+| VaR | mức tin cậy 95%, lịch sử | Mức tin cậy phổ biến (RiskMetrics, J.P. Morgan 1996). Có backtest kiểm tra tỷ lệ vượt VaR. |
+| Lãi suất phi rủi ro | {config.RISK_FREE_RATE:.1%}/năm | Giả định gần lãi suất trái phiếu Chính phủ kỳ hạn dài. Người dùng sửa được, báo cáo ghi nguồn. |
+
+Các ngưỡng là quy ước thực hành, không phải quy định pháp luật, nên công cụ cho người dùng tự chỉnh.
+""")
+    with card_box():
         st.markdown("**Giới hạn và sử dụng có trách nhiệm**")
         st.markdown(f"""
 - {config.DISCLAIMER}
 - Dữ liệu theo ngày, không phải thời gian thực; giá chưa điều chỉnh cổ tức, tách cổ phiếu.
-- Ngưỡng cảnh báo (40%, 1,2, 5%) và lãi suất phi rủi ro là tham số minh họa, có thể điều chỉnh.
+- Các ngưỡng cảnh báo là quy ước thực hành (xem bảng cơ sở ngưỡng bên trên), người dùng chỉnh được.
 - Chỉ gồm cổ phiếu 3 ký tự trên HOSE, HNX, UPCoM; không gồm ETF, chứng quyền, phái sinh.
 - Mã mới niêm yết có dưới {config.MIN_SESSIONS} phiên chung với VN-Index sẽ bị từ chối.
 - Kết quả quá khứ không đảm bảo diễn biến tương lai.

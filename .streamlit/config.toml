@@ -1,14 +1,14 @@
 [theme.light]
-primaryColor = "#0F766E"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F5F8"
-textColor = "#14213D"
+primaryColor = "#1F3A5F"
+backgroundColor = "#FBFAF7"
+secondaryBackgroundColor = "#EDE9DF"
+textColor = "#1F2328"
 
 [theme.dark]
-primaryColor = "#2DD4BF"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1A1F2B"
-textColor = "#E6EAF2"
+primaryColor = "#E8B65F"
+backgroundColor = "#0F1419"
+secondaryBackgroundColor = "#1A222C"
+textColor = "#E3E8EF"
 
 [browser]
 gatherUsageStats = false
