@@ -304,7 +304,7 @@ st.markdown(f"""
 <div class="ph-hero">
   <div><h1>Portfolio Health</h1>
   <p>Kiểm tra sức khỏe danh mục cổ phiếu của bạn: lời hay lỗ, tập trung vào đâu, rủi ro so với thị trường
-  và nếu thị trường giảm thì thiệt hại bao nhiêu.</p></div>
+  và nếu thị trường giảm thì thiệt hại bao nhiêu. Dành cho nhà đầu tư cá nhân muốn tự rà soát danh mục của mình.</p></div>
   <div class="r"><span class="ph-pill {pcls}">{escape(pill)}</span><br>
   Cập nhật file dữ liệu: {upd} (giờ Việt Nam, UTC+7)<br>
   Nguồn: SSI API v3 (lưu trên máy, không phải thời gian thực) · {len(symbols_all)} mã có giá<br>
@@ -651,7 +651,7 @@ with t_risk:
                                  color_discrete_map={True: C_UP, False: C_DOWN}, title="Khối ngoại mua/bán ròng 20 phiên (dương = mua ròng)")
                     fig.update_layout(height=260, showlegend=False, margin=dict(l=0, r=0, t=40, b=0))
                     st.plotly_chart(fig, width="stretch")
-                    st.caption("Chỉ hiện mã có dữ liệu khối ngoại. Thông tin tham khảo, không dùng để chấm điểm.")
+                    st.caption("Chỉ hiện mã có dữ liệu khối ngoại.")
 
 # ----------------------------------------------------------------------------- mô phỏng
 with t_stress:
@@ -736,13 +736,32 @@ with t_method:
         ul = config.LOG_DIR / "update_log.csv"
         if ul.exists():
             with st.expander("Nhật ký tải dữ liệu gần nhất"):
-                st.dataframe(pd.read_csv(ul).tail(15), hide_index=True, width="stretch")
+                _lg = pd.read_csv(ul).tail(15).copy()
+                _lg["status"] = _lg["status"].map({"ok": "Thành công", "empty": "Không có dữ liệu mới",
+                                                   "error": "Lỗi tải"}).fillna(_lg["status"])
+                _lg = _lg.rename(columns={"timestamp": "Thời điểm", "endpoint": "Nguồn dữ liệu", "symbol": "Mã",
+                                          "status": "Trạng thái", "rows": "Số dòng", "message": "Khoảng ngày / ghi chú"})
+                st.dataframe(_lg, hide_index=True, width="stretch")
+    with card_box():
+        st.markdown("**Cơ sở của các ngưỡng cảnh báo**")
+        st.markdown(f"""
+| Quy tắc | Ngưỡng | Cơ sở |
+|---|---|---|
+| Tập trung | một mã > {config.CONCENTRATION_MAX:.0%} tổng tài sản | Nguyên tắc đa dạng hóa của Markowitz (1952). Ngưỡng là quy ước thực hành, người dùng chỉnh được ở thanh tham số. Bảng kiểm thử độ nhạy trong báo cáo. |
+| Beta | danh mục > {config.BETA_MAX} | Beta > 1 nghĩa là biến động mạnh hơn thị trường. 1,2 nghĩa là mạnh hơn khoảng 20%. Quy ước thực hành, chỉnh được. |
+| Tiền mặt | < {config.CASH_MIN:.0%} tổng tài sản | Mức đệm tối thiểu để không phải bán gấp khi thị trường giảm. Quy ước thực hành, chỉnh được. |
+| Tương quan | cặp mã > {config.CORR_MAX} | Theo cách phân loại thường dùng: |r| ≥ 0,8 là tương quan rất mạnh, hai mã gần như đi cùng nhau. |
+| Thanh khoản | vị thế > {config.LIQUIDITY_MAX:.0%} giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên | Quy ước thực hành: bán lượng lớn hơn vài % thanh khoản ngày dễ làm giá trượt. Không phải quy định của HOSE hay SSI. |
+| VaR | mức tin cậy 95%, lịch sử | Mức tin cậy phổ biến (RiskMetrics, J.P. Morgan 1996). Có backtest kiểm tra tỷ lệ vượt VaR. |
+| Lãi suất phi rủi ro | {config.RISK_FREE_RATE:.1%}/năm | Giả định gần lãi suất trái phiếu Chính phủ kỳ hạn dài. Người dùng sửa được, báo cáo ghi nguồn. |
+
+""")
     with card_box():
         st.markdown("**Giới hạn và sử dụng có trách nhiệm**")
         st.markdown(f"""
 - {config.DISCLAIMER}
 - Dữ liệu theo ngày, không phải thời gian thực; giá chưa điều chỉnh cổ tức, tách cổ phiếu.
-- Ngưỡng cảnh báo (40%, 1,2, 5%) và lãi suất phi rủi ro là tham số minh họa, có thể điều chỉnh.
+- Các ngưỡng cảnh báo là quy ước thực hành (xem bảng cơ sở ngưỡng bên trên), người dùng chỉnh được.
 - Chỉ gồm cổ phiếu 3 ký tự trên HOSE, HNX, UPCoM; không gồm ETF, chứng quyền, phái sinh.
 - Mã mới niêm yết có dưới {config.MIN_SESSIONS} phiên chung với VN-Index sẽ bị từ chối.
 - Kết quả quá khứ không đảm bảo diễn biến tương lai.

@@ -1,0 +1,16 @@
+﻿,value
+window,60
+sessions_tested,190
+first_date,2026-02-12
+last_date,2026-11-19
+var_level,0.95
+breaches,14
+breach_rate,0.07368421052631578
+expected_rate,0.050000000000000044
+kupiec_p,0.16038765430888136
+beta_corr,0.7005244844550355
+beta_mae,0.007042799523133445
+shock,-0.015
+down_days,15
+down_pred_mean,-0.01444584867305268
+down_actual_mean,-0.02277289201994812
