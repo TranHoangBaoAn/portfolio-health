@@ -737,7 +737,7 @@ with t_risk:
                                  color_discrete_map={True: C_UP, False: C_DOWN}, title="Khối ngoại mua/bán ròng 20 phiên (dương = mua ròng)")
                     fig.update_layout(height=260, showlegend=False, margin=dict(l=0, r=0, t=40, b=0))
                     st.plotly_chart(fig, width="stretch")
-                    st.caption("Chỉ hiện mã có dữ liệu khối ngoại. Thông tin tham khảo, không dùng để chấm điểm.")
+                    st.caption("Chỉ hiện mã có dữ liệu khối ngoại.")
 
 # ----------------------------------------------------------------------------- mô phỏng
 with t_stress:
@@ -822,7 +822,12 @@ with t_method:
         ul = config.LOG_DIR / "update_log.csv"
         if ul.exists():
             with st.expander("Nhật ký tải dữ liệu gần nhất"):
-                st.dataframe(pd.read_csv(ul).tail(15), hide_index=True, width="stretch")
+                _lg = pd.read_csv(ul).tail(15).copy()
+                _lg["status"] = _lg["status"].map({"ok": "Thành công", "empty": "Không có dữ liệu mới",
+                                                   "error": "Lỗi tải"}).fillna(_lg["status"])
+                _lg = _lg.rename(columns={"timestamp": "Thời điểm", "endpoint": "Nguồn dữ liệu", "symbol": "Mã",
+                                          "status": "Trạng thái", "rows": "Số dòng", "message": "Khoảng ngày / ghi chú"})
+                st.dataframe(_lg, hide_index=True, width="stretch")
     with card_box():
         st.markdown("**Cơ sở của các ngưỡng cảnh báo**")
         st.markdown(f"""
@@ -836,7 +841,6 @@ with t_method:
 | VaR | mức tin cậy 95%, lịch sử | Mức tin cậy phổ biến (RiskMetrics, J.P. Morgan 1996). Có backtest kiểm tra tỷ lệ vượt VaR. |
 | Lãi suất phi rủi ro | {config.RISK_FREE_RATE:.1%}/năm | Giả định gần lãi suất trái phiếu Chính phủ kỳ hạn dài. Người dùng sửa được, báo cáo ghi nguồn. |
 
-Các ngưỡng là quy ước thực hành, không phải quy định pháp luật, nên công cụ cho người dùng tự chỉnh.
 """)
     with card_box():
         st.markdown("**Giới hạn và sử dụng có trách nhiệm**")
