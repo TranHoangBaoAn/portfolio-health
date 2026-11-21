@@ -7,8 +7,10 @@ Giao diện Streamlit gọi lại các hàm `load_data()` và `run()` ở đây.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from . import config
@@ -60,10 +62,12 @@ def parse_portfolio(source=None) -> tuple[pd.DataFrame, float | None]:
     cash = None
     is_cash = df["symbol"] == "CASH"
     if is_cash.any():
-        cash = float((df.loc[is_cash, "quantity"] * df.loc[is_cash, "cost_price"]).sum())
+        cash = float((df.loc[is_cash, "quantity"] * df.loc[is_cash, "cost_price"]).sum(skipna=False))
+        if not math.isfinite(cash) or cash < 0:
+            raise AnalysisError("Dòng CASH không hợp lệ: tiền mặt phải là số hữu hạn và không âm.")
     df = df[~is_cash]
 
-    bad = df[(df["quantity"].isna()) | (df["quantity"] <= 0) | (df["cost_price"].isna()) | (df["cost_price"] <= 0)]
+    bad = df[~np.isfinite(df["quantity"]) | (df["quantity"] <= 0) | ~np.isfinite(df["cost_price"]) | (df["cost_price"] <= 0)]
     if len(bad):
         raise AnalysisError("Số lượng và giá vốn phải là số dương. Kiểm tra mã: "
                             + ", ".join(bad["symbol"]))
@@ -86,6 +90,8 @@ def run(portfolio=None, *, cash: float | None = None, risk_free: float | None = 
     if cash is None:
         cash = cash_in_file if cash_in_file is not None else 0.0
     risk_free = config.RISK_FREE_RATE if risk_free is None else risk_free
+    if not math.isfinite(cash) or cash < 0:
+        raise AnalysisError("Tiền mặt phải là số hữu hạn và không âm. Hãy nhập số lớn hơn hoặc bằng 0.")
 
     known = set(prices["symbol"].unique())
     unknown = [s for s in hold["symbol"] if s not in known]
@@ -157,6 +163,16 @@ def run(portfolio=None, *, cash: float | None = None, risk_free: float | None = 
     }
     top = hold.loc[hold["weight"].idxmax()]
     liq = dict(zip(symbols, hold["liquidity_ratio"]))
+
+    # Cảnh báo chất lượng dữ liệu: không để giao diện hiện ngày mới trong khi dùng giá cũ, hoặc thiếu dữ liệu mà vẫn báo "ổn"
+    warnings = []
+    stale = [(s, str(last.loc[s, "date"])) for s in symbols if str(last.loc[s, "date"]) < as_of]
+    if stale:
+        warnings.append(f"Giá chưa cập nhật tới phiên {as_of}: " + ", ".join(f"{s} (giá ngày {d})" for s, d in stale))
+    unknown_liq = [s for s, v in liq.items() if v != v]
+    if unknown_liq:
+        warnings.append("Chưa đủ dữ liệu giao dịch để đánh giá thanh khoản: " + ", ".join(unknown_liq))
+    metrics["data_warnings"] = warnings
     limits = {}
     if concentration_max is not None:
         limits["concentration_max"] = concentration_max

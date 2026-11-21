@@ -26,17 +26,23 @@ def annualized_vol(r: pd.Series, trading_days: int) -> float:
 def beta(r_asset: pd.Series, r_market: pd.Series) -> float:
     """Beta = Cov(lợi suất tài sản, lợi suất thị trường) / Var(lợi suất thị trường)."""
     c = np.cov(r_asset.to_numpy(), r_market.to_numpy(), ddof=1)
+    if not np.isfinite(c[1, 1]) or c[1, 1] == 0:   # thị trường không biến động: Beta không xác định
+        return float("nan")
     return float(c[0, 1] / c[1, 1])
 
 
 def sharpe(r: pd.Series, risk_free: float, trading_days: int) -> float:
     """Sharpe = (lợi suất bình quân năm - lãi suất phi rủi ro) / độ biến động năm."""
-    return float((r.mean() * trading_days - risk_free) / annualized_vol(r, trading_days))
+    vol = annualized_vol(r, trading_days)
+    if not np.isfinite(vol) or vol == 0:           # không biến động: Sharpe không xác định
+        return float("nan")
+    return float((r.mean() * trading_days - risk_free) / vol)
 
 
 def historical_var(r: pd.Series, level: float) -> float:
     """VaR lịch sử 1 ngày: mức lỗ (số dương) bị vượt chỉ ở (1-level) số phiên tệ nhất."""
-    return float(-np.percentile(r.to_numpy(), (1 - level) * 100))
+    # Quy ước: VaR là mức lỗ không âm. Nếu mọi phiên trong mẫu đều có lãi thì VaR = 0.
+    return float(max(-np.percentile(r.to_numpy(), (1 - level) * 100), 0.0))
 
 
 def hhi(weights) -> float:

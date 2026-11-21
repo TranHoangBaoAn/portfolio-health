@@ -270,7 +270,7 @@ if directory is None:
 maybe_auto_refresh(directory)
 directory = data_dir() or directory
 pfile = directory / ("prices.csv" if (directory / "prices.csv").exists() else "prices.csv.gz")
-stamp = pfile.stat().st_mtime
+stamp = max(pfile.stat().st_mtime, (directory / "index.csv").stat().st_mtime)
 data = get_data(str(directory), stamp)
 using_snapshot = directory != config.CLEAN_DIR
 prices_now = last_prices(str(directory), stamp)
@@ -458,9 +458,11 @@ with t_ov:
                 more = f" Còn {len(trig) - 1} điều cần chú ý ở tab Phân tích rủi ro." if len(trig) > 1 else ""
                 st.markdown(f'<div class="al {sev}"><b>Cảnh báo nổi bật, {escape(t0["rule"].lower())}:</b> '
                             f'{escape(t0["message"])}.{more}</div>', unsafe_allow_html=True)
-            else:
+            elif not mt.get("data_warnings"):
                 st.markdown('<div class="al on"><b>Ổn:</b> không quy tắc nào bị chạm với các ngưỡng hiện tại.</div>',
                             unsafe_allow_html=True)
+            for _w in mt.get("data_warnings", []):
+                st.markdown(f'<div class="al chuy"><b>Lưu ý dữ liệu:</b> {escape(_w)}.</div>', unsafe_allow_html=True)
             c1, c2 = st.columns(2)
             with card_box(c1):
                 st.markdown("**Cơ cấu danh mục**")
@@ -620,6 +622,9 @@ with t_risk:
                         cls = "cao" if sev == "Cao" else "chuy"
                         st.markdown(f'<div class="al {cls}"><b>{sev}, {escape(a["rule"].lower())}:</b> '
                                     f'{escape(a["message"])}. {escape(expl.get(a["rule"], ""))}</div>', unsafe_allow_html=True)
+                    elif a.get("unknown"):
+                        st.markdown(f'<div class="al chuy"><b>Chưa đủ dữ liệu, {escape(a["rule"].lower())}:</b> {escape(a["message"])}</div>',
+                                    unsafe_allow_html=True)
                     else:
                         st.markdown(f'<div class="al on"><b>Ổn, {escape(a["rule"].lower())}:</b> {escape(a["message"])}</div>',
                                     unsafe_allow_html=True)
@@ -641,8 +646,8 @@ with t_risk:
                 fig.add_vline(x=-mt["var_95_pct"], line_dash="dash", line_color=C_DOWN)
                 fig.update_layout(height=300, showlegend=False, margin=dict(l=0, r=0, t=10, b=0))
                 st.plotly_chart(fig, width="stretch")
-                st.markdown(f"**VaR 95% (1 ngày):** {pct(-mt['var_95_pct'], 2)}, tương đương khoảng "
-                            f"**{vnd_short(mt['var_95_vnd'])}**. Trong 95% số ngày, mức lỗ không vượt quá mức này (theo dữ liệu quá khứ).")
+                st.markdown(f"**VaR 95% (1 ngày):** mức lỗ {pct(mt['var_95_pct'], 2)}, tương đương khoảng "
+                            f"**{vnd_short(mt['var_95_vnd'])}**. Mức lỗ này bị vượt ở khoảng 5% số phiên tệ nhất trong dữ liệu quá khứ, không phải mức lỗ tối đa và không đảm bảo cho tương lai.")
             fn = hold[["symbol", "foreign_net_20d"]].dropna()
             if len(fn):
                 with card_box():
@@ -706,7 +711,7 @@ with t_method:
 - **Beta** = Cov(lợi suất danh mục, lợi suất VN-Index) ÷ Var(lợi suất VN-Index).
 - **Biến động** = độ lệch chuẩn lợi suất ngày × √{config.TRADING_DAYS}.
 - **Sharpe** = (lợi suất năm − lãi suất phi rủi ro) ÷ biến động năm.
-- **VaR lịch sử 95%** = phân vị thứ 5% của lợi suất ngày.
+- **VaR lịch sử 95%** = mức lỗ ngày tại phân vị thứ 5% của lợi suất (lấy dấu dương, tối thiểu 0).
 - **Thanh khoản** = giá trị vị thế ÷ giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên.
 - **Mô phỏng** = tổng tài sản × Beta danh mục × mức giảm của VN-Index. Tỷ trọng giữ cố định, tiền mặt không sinh lời.
 """)
