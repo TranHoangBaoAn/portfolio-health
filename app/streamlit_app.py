@@ -382,7 +382,7 @@ def params_panel(tab: str, quick_add: bool = False) -> None:
             st.markdown("**Tham số**")
         _widget("number_input", "Tiền mặt (triệu đồng)", "cash_m", tab, min_value=0.0, step=1.0)
         _widget("number_input", "Lãi suất phi rủi ro (%/năm)", "rf", tab, min_value=0.0, max_value=20.0, step=0.1)
-        st.caption("Tham số mẫu để tính Sharpe. Báo cáo phải ghi nguồn lãi suất.")
+        st.caption(f"Lãi suất phi rủi ro giả định để tính Sharpe Ratio, mặc định {vi(f'{config.RISK_FREE_RATE * 100:.1f}')}%/năm.")
         _widget("selectbox", "Cảnh báo khi một mã chiếm trên (%)", "conc", tab, options=CONC_OPTS)
         _widget("selectbox", "Cảnh báo khi Beta vượt", "bmax", tab, options=BETA_OPTS)
         st.button("Tính toán lại", key=f"recalc_{tab}", type="primary", width="stretch")
@@ -707,7 +707,7 @@ with t_method:
             st.markdown(f"""
 - **Giá trị và lãi/lỗ** = số lượng × giá hiện tại; so với giá vốn.
 - **Lợi suất ngày** = giá đóng cửa hôm nay ÷ giá đóng cửa phiên trước − 1.
-- **HHI** = tổng bình phương tỷ trọng cổ phiếu. Số mã hiệu dụng = 1 ÷ HHI.
+- **HHI** = tổng bình phương tỷ trọng cổ phiếu sau chuẩn hóa, không tính tiền mặt. Số mã hiệu dụng = 1 ÷ HHI.
 - **Beta** = Cov(lợi suất danh mục, lợi suất VN-Index) ÷ Var(lợi suất VN-Index).
 - **Biến động** = độ lệch chuẩn lợi suất ngày × √{config.TRADING_DAYS}.
 - **Sharpe** = (lợi suất năm − lãi suất phi rủi ro) ÷ biến động năm.
@@ -726,7 +726,7 @@ with t_method:
             ("Số phiên dùng để tính", str(res["metrics"]["sessions_used"]) if res else "Chưa tính"),
             ("Mã đã làm sạch", str(qs.get("symbols_cleaned", "chưa có"))),
             ("Mã không tải được / không có dữ liệu", f"{len(failed_syms)}" + (f" (ví dụ: {', '.join(failed_syms[:8])})" if failed_syms else "")),
-            ("Ngày thiếu phiên (mã bị ảnh hưởng)", str(it.get("missing_session", "chưa có"))),
+            ("Số mã thiếu phiên giao dịch", str(it.get("missing_session", "chưa có"))),
             ("Ngày giá nhảy vượt biên độ sàn", str(qs.get("price_jumps_total", "chưa có"))),
             ("Tự cập nhật", "Khi mở app, nếu đã có phiên mới (sau 15h15 ngày giao dịch) và máy có khóa API trong .env, app tự tải mã trong danh mục và VN-Index. Cả thị trường: chạy collect --all rồi clean."),
             ("Chế độ", "Bản dữ liệu chụp kèm bài nộp" if using_snapshot else "Dữ liệu lưu trên máy"),
@@ -748,26 +748,26 @@ with t_method:
                                           "status": "Trạng thái", "rows": "Số dòng", "message": "Khoảng ngày / ghi chú"})
                 st.dataframe(_lg, hide_index=True, width="stretch")
     with card_box():
-        st.markdown("**Cơ sở của các ngưỡng cảnh báo**")
+        st.markdown("**Cơ sở của các ngưỡng và tham số mặc định**")
         st.markdown(f"""
 | Quy tắc | Ngưỡng | Cơ sở |
 |---|---|---|
-| Tập trung | một mã > {config.CONCENTRATION_MAX:.0%} tổng tài sản | Nguyên tắc đa dạng hóa của Markowitz (1952). Ngưỡng là quy ước thực hành, người dùng chỉnh được ở thanh tham số. Bảng kiểm thử độ nhạy trong báo cáo. |
-| Beta | danh mục > {config.BETA_MAX} | Beta > 1 nghĩa là biến động mạnh hơn thị trường. 1,2 nghĩa là mạnh hơn khoảng 20%. Quy ước thực hành, chỉnh được. |
-| Tiền mặt | < {config.CASH_MIN:.0%} tổng tài sản | Mức đệm tối thiểu để không phải bán gấp khi thị trường giảm. Quy ước thực hành, chỉnh được. |
-| Tương quan | cặp mã > {config.CORR_MAX} | Theo cách phân loại thường dùng: |r| ≥ 0,8 là tương quan rất mạnh, hai mã gần như đi cùng nhau. |
-| Thanh khoản | vị thế > {config.LIQUIDITY_MAX:.0%} giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên | Quy ước thực hành: bán lượng lớn hơn vài % thanh khoản ngày dễ làm giá trượt. Không phải quy định của HOSE hay SSI. |
-| VaR | mức tin cậy 95%, lịch sử | Mức tin cậy phổ biến (RiskMetrics, J.P. Morgan 1996). Có backtest kiểm tra tỷ lệ vượt VaR. |
-| Lãi suất phi rủi ro | {config.RISK_FREE_RATE:.1%}/năm | Giả định gần lãi suất trái phiếu Chính phủ kỳ hạn dài. Người dùng sửa được, báo cáo ghi nguồn. |
+| Tập trung | một mã > {config.CONCENTRATION_MAX:.0%} tổng tài sản | Dựa trên nguyên tắc đa dạng hóa của Markowitz (1952). Ngưỡng do tác giả quy ước, người dùng có thể điều chỉnh. |
+| Beta | danh mục > {config.BETA_MAX} | Beta > 1 phản ánh độ nhạy với thị trường cao hơn. Ngưỡng 1,2 do tác giả quy ước, người dùng có thể điều chỉnh. |
+| Tiền mặt | < {config.CASH_MIN:.0%} tổng tài sản | Ngưỡng quy ước nhằm duy trì khoản tiền mặt dự phòng. |
+| Tương quan | cặp mã > {config.CORR_MAX} | Ngưỡng quy ước nhằm nhận diện các cặp cổ phiếu có tương quan cao. |
+| Thanh khoản | vị thế > {config.LIQUIDITY_MAX:.0%} giá trị giao dịch bình quân {config.LIQUIDITY_WINDOW} phiên | Ngưỡng quy ước nhằm nhận diện vị thế lớn so với giá trị giao dịch bình quân. Không phải quy định của HOSE hay SSI. |
+| VaR | mức tin cậy 95%, lịch sử | Mức tin cậy 95% được lựa chọn để đo lường rủi ro. Có backtest để đối chiếu tỷ lệ vượt VaR trong quá khứ. |
+| Lãi suất phi rủi ro | {config.RISK_FREE_RATE:.1%}/năm | Mức giả định phục vụ tính toán Sharpe Ratio, người dùng có thể điều chỉnh. |
 
 """)
     with card_box():
         st.markdown("**Giới hạn và sử dụng có trách nhiệm**")
         st.markdown(f"""
 - {config.DISCLAIMER}
-- Dữ liệu theo ngày, không phải thời gian thực; giá chưa điều chỉnh cổ tức, tách cổ phiếu.
-- Các ngưỡng cảnh báo là quy ước thực hành (xem bảng cơ sở ngưỡng bên trên), người dùng chỉnh được.
+- Dữ liệu theo ngày, không phải thời gian thực. Trạng thái điều chỉnh giá do cổ tức và tách cổ phiếu chưa được xác minh đầy đủ.
+- Các ngưỡng cảnh báo do tác giả quy ước. Người dùng có thể điều chỉnh ngưỡng tập trung và Beta.
 - Chỉ gồm cổ phiếu 3 ký tự trên HOSE, HNX, UPCoM; không gồm ETF, chứng quyền, phái sinh.
-- Mã mới niêm yết có dưới {config.MIN_SESSIONS} phiên chung với VN-Index sẽ bị từ chối.
+- Hệ thống yêu cầu tối thiểu {config.MIN_SESSIONS} phiên chung có đầy đủ dữ liệu lợi suất của các cổ phiếu trong danh mục và VN-Index.
 - Kết quả quá khứ không đảm bảo diễn biến tương lai.
 """)
