@@ -156,7 +156,7 @@ Chi tiết công thức, cơ sở ngưỡng và kết quả backtest xem trong b
 
 ## 12. Bảo mật và sử dụng có trách nhiệm
 
-- Khóa API chỉ nằm trong `.env`, không đưa lên kho mã, báo cáo hay video. Nếu lỡ lộ khóa, thu hồi và đổi ngay.
+- Khóa API chỉ nằm trong `.env`, không đưa lên kho mã, báo cáo hay video. 
 - Ứng dụng không đặt lệnh thật, không lưu thông tin tài khoản. Danh mục người dùng nhập chỉ dùng trong phiên chạy.
 - Không dùng kết quả làm căn cứ mua bán; đây là công cụ học thuật.
 
